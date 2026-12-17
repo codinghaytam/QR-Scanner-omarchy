@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Wi-Fi QR
+GenericName=Join Wi-Fi from QR code
+Comment=Scan a phone's Wi-Fi share QR code with the webcam and connect
+Exec=wifi-qr
+Icon=network-wireless
+Terminal=false
+Categories=Network;
+Keywords=wifi;wlan;qr;scan;network;connect;
