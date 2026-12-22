@@ -3,11 +3,12 @@
 
 Shows the webcam, waits for a WIFI:... QR code (the one phones show under
 "Share Wi-Fi"), then connects with NetworkManager and turns on auto-connect.
-The password is never printed or shown.
+The password goes to the connect command through a pipe. It is never printed,
+shown, or passed as a command argument, where other programs could read it.
 
 Usage: wifi-qr [/dev/videoN]
 """
-import re
+import json
 import subprocess
 import sys
 
@@ -63,6 +64,45 @@ def scan(device):
     return lines[0].strip()
 
 
+def run(args, secret=None):
+    """Run a command. A secret goes to its stdin, which is empty otherwise."""
+    return subprocess.run(args, input=secret or "", capture_output=True, text=True)
+
+
+def join(fields):
+    ssid, password = fields["S"], fields.get("P", "")
+    security = fields.get("T", "").upper()
+
+    cmd = ["omarchy-network-wifi", "connect"]
+    if fields.get("H", "").lower() == "true":
+        cmd.append("--hidden")
+    secret = None
+    if password and security != "NOPASS":
+        cmd.append("--password-stdin")
+        secret = password + "\n"
+
+    notify(f"Connecting to {ssid}…")
+    run(["nmcli", "dev", "wifi", "rescan"])
+    res = run([*cmd, "--", ssid], secret)
+    if res.returncode != 0:
+        err = (res.stderr or res.stdout).strip()
+        # Never leak the password through an error message.
+        if password:
+            err = err.replace(password, "••••")
+        fail(f"Could not connect to {ssid}", err[-300:])
+
+    # A profile saved earlier may have auto-connect off.
+    try:
+        uuid = json.loads(run(["omarchy-network-wifi", "status", "--json"]).stdout)["uuid"]
+    except (ValueError, KeyError):
+        uuid = ""
+    if uuid:
+        run(["nmcli", "connection", "modify", "uuid", uuid, "connection.autoconnect", "yes"])
+
+    notify(f"Connected to {ssid}", "Saved. It will auto-connect from now on.")
+    print(f"Connected to {ssid}")
+
+
 def main():
     device = sys.argv[1] if len(sys.argv) > 1 else "/dev/video0"
 
@@ -74,36 +114,7 @@ def main():
     if not fields or not fields.get("S"):
         fail("That is not a Wi-Fi QR code", "Use the phone's Wi-Fi Share code.")
 
-    ssid = fields["S"]
-    password = fields.get("P", "")
-    hidden = fields.get("H", "").lower() == "true"
-    security = fields.get("T", "").upper()
-
-    notify(f"Connecting to {ssid}…")
-    subprocess.run(["nmcli", "dev", "wifi", "rescan"], capture_output=True)
-
-    cmd = ["nmcli", "dev", "wifi", "connect", ssid]
-    if password and security != "NOPASS":
-        cmd += ["password", password]
-    if hidden:
-        cmd += ["hidden", "yes"]
-    res = subprocess.run(cmd, capture_output=True, text=True)
-
-    if res.returncode != 0:
-        err = (res.stderr or res.stdout).strip()
-        # Never leak the password through an error message.
-        if password:
-            err = err.replace(password, "••••")
-        fail(f"Could not connect to {ssid}", err[-300:])
-
-    # The profile nmcli creates is named after the SSID; make sure it reconnects.
-    m = re.search(r"'([0-9a-f-]{36})'", res.stdout)
-    profile = m.group(1) if m else ssid
-    subprocess.run(["nmcli", "connection", "modify", profile,
-                    "connection.autoconnect", "yes"], capture_output=True)
-
-    notify(f"Connected to {ssid}", "Saved. It will auto-connect from now on.")
-    print(f"Connected to {ssid}")
+    join(fields)
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 command -v zbarcam >/dev/null || omarchy pkg add zbar
+command -v omarchy-network-wifi >/dev/null || { echo "Omarchy 4 or newer is required" >&2; exit 1; }
 command -v nmcli >/dev/null || { echo "NetworkManager (nmcli) is required" >&2; exit 1; }
 
 install -Dm755 wifi-qr "$HOME/.local/bin/wifi-qr"
