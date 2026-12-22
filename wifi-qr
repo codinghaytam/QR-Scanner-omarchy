@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
-"""wifi-qr: scan a Wi-Fi share QR code with the webcam and connect to it.
+"""wifi-qr: scan a Wi-Fi share QR code and connect to it.
 
 Shows the webcam, waits for a WIFI:... QR code (the one phones show under
 "Share Wi-Fi"), then connects with NetworkManager and turns on auto-connect.
 The password goes to the connect command through a pipe. It is never printed,
 shown, or passed as a command argument, where other programs could read it.
 
-Usage: wifi-qr [/dev/videoN]
+Usage: wifi-qr [/dev/videoN]   Read the code from the webcam.
+       wifi-qr --screen        Read a code that is on the screen.
 """
 import json
 import re
 import subprocess
 import sys
+import time
 
 APP = "Wi-Fi QR"
 TIMEOUT = 90  # seconds to wait for a code before giving up
@@ -61,10 +63,15 @@ def scan(device):
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=TIMEOUT)
     except subprocess.TimeoutExpired:
         fail("No QR code found", f"Gave up after {TIMEOUT} seconds.")
-    lines = [l for l in p.stdout.splitlines() if l.strip()]
-    if not lines:
+    if not p.stdout.strip():
         fail("Scan cancelled", p.stderr.strip()[-200:] or "Camera window closed.")
-    return lines[0].strip()
+    return p.stdout
+
+
+def pick_wifi(output):
+    """The first Wi-Fi code among everything that was read."""
+    codes = (parse_wifi_qr(line.strip()) for line in output.splitlines())
+    return next((fields for fields in codes if fields and fields.get("S")), None)
 
 
 def run(args, secret=None):
@@ -108,15 +115,44 @@ def join(fields):
     print(f"Connected to {ssid}")
 
 
+def read_screen(area=None):
+    shot = subprocess.run(["grim", *(["-g", area] if area else []), "-"], capture_output=True)
+    if shot.returncode != 0:
+        fail("The screen could not be captured")
+    codes = subprocess.run(["zbarimg", "--raw", "-q", "-Sdisable", "-Sqrcode.enable", "-"],
+                           input=shot.stdout, capture_output=True)
+    return codes.stdout.decode("utf-8", "replace")
+
+
+def scan_screen():
+    time.sleep(0.4)  # The launcher or panel that started the scan fades out first.
+    output = read_screen()
+    if pick_wifi(output):
+        return output
+    # A small code can be missed in a full screenshot, so ask where it is.
+    notify("Select the QR code", "Drag a box around it.")
+    area = run(["slurp"]).stdout.strip()
+    if not area:
+        sys.exit(0)
+    output = read_screen(area)
+    if not output.strip():
+        fail("No QR code found", "Make the code larger and try again.")
+    return output
+
+
 def main():
-    device = sys.argv[1] if len(sys.argv) > 1 else "/dev/video0"
+    source = sys.argv[1] if len(sys.argv) > 1 else "/dev/video0"
+    if source == "--screen":
+        output = scan_screen()
+    elif source.startswith("-"):
+        sys.exit(__doc__)
+    else:
+        notify("Show the Wi-Fi QR code to the camera",
+               "On your phone: Wi-Fi → tap the network → Share.")
+        output = scan(source)
 
-    notify("Show the Wi-Fi QR code to the camera",
-           "On your phone: Wi-Fi → tap the network → Share.")
-    raw = scan(device)
-
-    fields = parse_wifi_qr(raw)
-    if not fields or not fields.get("S"):
+    fields = pick_wifi(output)
+    if not fields:
         fail("That is not a Wi-Fi QR code", "Use the phone's Wi-Fi Share code.")
 
     join(fields)

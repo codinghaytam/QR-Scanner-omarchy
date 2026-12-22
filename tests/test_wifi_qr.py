@@ -26,6 +26,10 @@ class Parse(unittest.TestCase):
     def test_other_codes(self):
         self.assertIsNone(wifi_qr.parse_wifi_qr("https://example.com"))
 
+    def test_picks_the_wifi_code(self):
+        self.assertEqual(wifi_qr.pick_wifi("https://example.com\nWIFI:T:WPA;;\nWIFI:S:cafe;;\n"), {"S": "cafe"})
+        self.assertIsNone(wifi_qr.pick_wifi("hello\n"))
+
 
 class Join(unittest.TestCase):
     """Stand-in commands record each call, so no test changes the network."""

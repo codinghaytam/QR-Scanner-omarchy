@@ -20,6 +20,8 @@ This installs `zbar` if it's missing, adds **Wi-Fi QR** to the app launcher and 
 
 The webcam window closes once the code is read. The laptop connects through NetworkManager and saves the network with auto-connect on. Notifications show the result. The password is never printed, shown, or passed as a command argument.
 
+If the code is on your screen, for example in a chat or a video call, run `wifi-qr --screen`. It searches the whole screen first and asks you to select the code if it can't find one.
+
 Use another camera with `wifi-qr /dev/video1`. If no code is seen within 90 seconds, the scan stops.
 
 ## Requirements
