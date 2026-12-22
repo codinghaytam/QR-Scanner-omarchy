@@ -1,6 +1,8 @@
 # Omarchy Add-ons
 
-Plugins for the Omarchy bar:
+A control center for the plugins of the Omarchy shell, so you don't have to edit `shell.json` by hand. Open **Omarchy Add-ons** from the app launcher (**Super + Space**).
+
+It lists the plugins you installed and the bar widgets that come with Omarchy. Two plugins are included:
 
 - **Keyboard Layouts** switches, installs and reorders keyboard layouts.
 - **Wi-Fi QR** joins or shares a Wi-Fi network with a QR code.
@@ -15,7 +17,20 @@ cd QR-Scanner-omarchy
 ./install.sh
 ```
 
-This installs `zbar` and `python-yaml` if they're missing, puts both plugins on the bar, and binds the camera scan to **Super + Ctrl + W**. The Omarchy shell restarts once.
+This installs what's missing (Qt 6, CMake, `zbar`, `python-yaml`), builds the app, puts both plugins on the bar, and binds the camera scan to **Super + Ctrl + W**. The Omarchy shell restarts once.
+
+## The app
+
+| Key | Action |
+| --- | --- |
+| ↑ ↓ | Select a plugin |
+| / | Search |
+| Esc | Clear the search |
+| F5 | Read the plugins again |
+| ? | Show the shortcuts |
+| Q | Quit |
+
+The app runs Omarchy's own plugin commands, and follows changes made from the terminal or in `shell.json` while it is open.
 
 ## Keyboard Layouts
 
@@ -50,6 +65,7 @@ Omarchy 4 (Hyprland), NetworkManager, `zbar`, Python 3 with `python-yaml`, a web
 ## Tests
 
 ```bash
+bin/test
 python3 -m unittest discover tests
 node tests/model.test.js
 node tests/wifi-model.test.js
