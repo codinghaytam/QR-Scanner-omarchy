@@ -30,6 +30,11 @@ LUA
   hyprctl reload >/dev/null 2>&1 || true
 fi
 
+# Keep the keyboard layout in use. Omarchy loads what is in this folder.
+mkdir -p "$HOME/.local/state/omarchy-addons"
+install -Dm644 hypr/keep-keyboard-layout.lua "$HOME/.local/state/omarchy/toggles/hypr/keep-keyboard-layout.lua"
+hyprctl reload >/dev/null 2>&1 || true
+
 # The plugins. One that was installed before stays on or off the bar, as it was.
 plugins="$HOME/.config/omarchy/plugins"
 added=()
