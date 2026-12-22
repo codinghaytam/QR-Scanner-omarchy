@@ -1,6 +1,7 @@
 {
   "tab.keyboard": "Keyboard",
   "tab.connect": "Connect",
+  "tab.settings": "Settings",
   "tooltip.layout": "Keyboard: %1",
   "kb.installed": "Installed layouts",
   "kb.shortcuts": "Desktop shortcuts use the first layout in the list.",
@@ -26,5 +27,16 @@
   "net.all": "All networks",
   "net.connecting": "Connecting...",
   "net.qrFailed": "The QR code could not be made",
-  "net.connectFailed": "Could not connect to %1"
+  "net.connectFailed": "Could not connect to %1",
+  "set.look": "Bar button",
+  "set.label": "Show",
+  "set.code": "Text",
+  "set.icon": "Icon",
+  "set.both": "Both",
+  "set.click": "Left click",
+  "set.openPanel": "Open panel",
+  "set.nextLayout": "Next layout",
+  "set.scroll": "Scroll to switch layout",
+  "set.page": "Opens on",
+  "set.camera": "Camera"
 }

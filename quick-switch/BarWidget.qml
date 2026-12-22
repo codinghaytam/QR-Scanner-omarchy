@@ -8,7 +8,8 @@ import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 
-// Keyboard layouts and Wi-Fi QR codes behind one button on the bar.
+// Keyboard layouts, Wi-Fi QR codes, and the settings for both, behind one
+// button on the bar.
 Panel {
   id: root
   moduleName: "haytam.quick-switch"
@@ -28,12 +29,27 @@ Panel {
 
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 
-  // ---- Settings, from this widget's shell.json entry ------------------------
-  readonly property string labelStyle: String(setting("label", "both"))
-  readonly property string clickAction: String(setting("click", "panel"))
-  readonly property bool scrollSwitches: setting("scroll", true) === true
-  readonly property string startPage: String(setting("page", "keyboard"))
-  readonly property string cameraDevice: String(setting("camera", ""))
+  // ---- Settings, kept in this widget's shell.json entry ----------------------
+  // `changed` shows a choice at once, before shell.json comes back with it.
+  property var changed: ({})
+  onSettingsChanged: Qt.callLater(function() { root.changed = ({}) })
+
+  function option(name, fallback) {
+    return changed[name] !== undefined ? changed[name] : setting(name, fallback)
+  }
+
+  function setOption(name, value) {
+    var next = Object.assign({}, changed)
+    next[name] = value
+    changed = next
+    Quickshell.execDetached(["omarchy-bar", "set", moduleName, name, JSON.stringify(value), "--json"])
+  }
+
+  readonly property string labelStyle: String(option("label", "both"))
+  readonly property string clickAction: String(option("click", "panel"))
+  readonly property bool scrollSwitches: option("scroll", true) === true
+  readonly property string startPage: String(option("page", "keyboard"))
+  readonly property string cameraDevice: String(option("camera", ""))
 
   // ---- Keyboard layouts ------------------------------------------------------
   property var layouts: []
@@ -154,6 +170,7 @@ Panel {
   // ---- Wi-Fi -----------------------------------------------------------------
   property var wifi: ({})
   property var nearby: []
+  property var cameras: []
   property var qrRows: []
   property string joining: ""
   property string netError: ""
@@ -221,6 +238,12 @@ Panel {
   }
 
   Process {
+    id: cameraProc
+    command: [root.scanner, "--cameras"]
+    stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.cameras = Model.parseList(text) }
+  }
+
+  Process {
     id: qrProc
     command: ["omarchy-network-qr", "--meta"]
     stdout: StdioCollector {
@@ -251,7 +274,7 @@ Panel {
 
   // ---- Pages and keyboard cursor ---------------------------------------------
   // Up and Down walk the rows. Left and Right change the row under the cursor.
-  readonly property var pages: ["keyboard", "connect"]
+  readonly property var pages: ["keyboard", "connect", "settings"]
   property string page: "keyboard"
   property string cursor: ""
   property int cursorPart: 0
@@ -266,10 +289,41 @@ Panel {
       if (online) list.push("share")
       saved.forEach(function(n, i) { list.push("saved:" + i) })
       list.push("all")
+    } else {
+      list.push("label", "click", "page", "scroll")
+      if (cameras.length > 1) list.push("camera")
     }
     return list
   }
   onRowsChanged: if (cursor !== "" && rows.indexOf(cursor) < 0) cursor = rows[rows.length - 1]
+
+  readonly property var choices: ({
+    label: [
+      { value: "code", label: strings.t("set.code") },
+      { value: "icon", label: strings.t("set.icon") },
+      { value: "both", label: strings.t("set.both") }
+    ],
+    click: [
+      { value: "panel", label: strings.t("set.openPanel") },
+      { value: "next", label: strings.t("set.nextLayout") }
+    ],
+    page: [
+      { value: "keyboard", label: strings.t("tab.keyboard") },
+      { value: "connect", label: strings.t("tab.connect") }
+    ],
+    camera: cameras
+  })
+
+  function choiceValue(name) {
+    if (name === "label") return labelStyle
+    if (name === "click") return clickAction
+    if (name === "page") return startPage
+    return cameraDevice || (cameras.length > 0 ? cameras[0].value : "")
+  }
+
+  function choose(name, value) {
+    if (choiceValue(name) !== value) setOption(name, value)
+  }
 
   function showPage(name) {
     if (pages.indexOf(name) < 0) return
@@ -278,6 +332,7 @@ Panel {
     netError = ""
     error = ""
     if (name === "connect") readWifi()
+    if (name === "settings" && !cameraProc.running) cameraProc.running = true
   }
 
   function openPage(name) {
@@ -295,6 +350,11 @@ Panel {
     }
     if (cursor === "tabs") showPage(pages[Math.max(0, Math.min(pages.length - 1, pages.indexOf(page) + dx))])
     else if (cursor === "join") cursorPart = dx > 0 ? 1 : 0
+    else if (choices[cursor]) {
+      var list = choices[cursor], at = 0
+      for (var i = 0; i < list.length; i++) if (list[i].value === choiceValue(cursor)) at = i
+      choose(cursor, list[Math.max(0, Math.min(list.length - 1, at + dx))].value)
+    }
   }
 
   function activate() {
@@ -307,6 +367,7 @@ Panel {
     else if (cursor === "join") scan(cursorPart === 1 ? "screen" : "camera")
     else if (cursor === "share") toggleShare()
     else if (cursor === "all") openNetworkPanel()
+    else if (cursor === "scroll") setOption("scroll", !scrollSwitches)
   }
 
   onOpenedChanged: {
@@ -434,6 +495,45 @@ Panel {
         onClicked: segments.picked(modelData.value)
         onHovered: function(on) { if (on) root.cursor = segments.rowKey }
       }
+    }
+  }
+
+  component ChoiceRow: Column {
+    id: choice
+    property string name: ""
+    property string title: ""
+    width: parent ? parent.width : 0
+    spacing: Style.space(4)
+    Txt { text: choice.title; color: root.dim; font.pixelSize: Style.font.bodySmall; visible: text !== "" }
+    Segments {
+      rowKey: choice.name
+      options: root.choices[choice.name]
+      value: root.choiceValue(choice.name)
+      onPicked: function(v) { root.choose(choice.name, v) }
+    }
+  }
+
+  component SwitchRow: RowSurface {
+    id: switchRow
+    property string label: ""
+    property bool checked: false
+    Txt {
+      anchors.left: parent.left
+      anchors.leftMargin: Style.space(6)
+      anchors.right: toggle.left
+      anchors.verticalCenter: parent.verticalCenter
+      text: switchRow.label
+    }
+    ToggleSwitch {
+      id: toggle
+      anchors.right: parent.right
+      anchors.rightMargin: Style.space(6)
+      anchors.verticalCenter: parent.verticalCenter
+      checked: switchRow.checked
+      interactive: false
+      trackHeight: Style.space(20)
+      foreground: root.foreground
+      accent: root.accent
     }
   }
 
@@ -719,6 +819,18 @@ Panel {
     }
   }
 
+  // ---- Settings page ---------------------------------------------------------
+  component SettingsPage: Column {
+    spacing: Style.space(8)
+
+    Section { text: strings.t("set.look") }
+    ChoiceRow { name: "label"; title: strings.t("set.label") }
+    ChoiceRow { name: "click"; title: strings.t("set.click") }
+    ChoiceRow { name: "page"; title: strings.t("set.page") }
+    SwitchRow { rowKey: "scroll"; label: strings.t("set.scroll"); checked: root.scrollSwitches; onActivated: root.setOption("scroll", !root.scrollSwitches) }
+    ChoiceRow { visible: root.cameras.length > 1; name: "camera"; title: strings.t("set.camera") }
+  }
+
   // ---- Panel -----------------------------------------------------------------
   KeyboardPanel {
     id: panel
@@ -783,6 +895,7 @@ Panel {
           }
           KeyboardPage { id: keyboardPage; width: parent.width; visible: root.page === "keyboard" }
           ConnectPage { width: parent.width; visible: root.page === "connect" }
+          SettingsPage { width: parent.width; visible: root.page === "settings" }
         }
       }
     }
