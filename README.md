@@ -26,18 +26,21 @@ This installs what's missing (Qt 6, CMake, `zbar`, `python-yaml`), builds the ap
 
 ## The app
 
+It looks and works like Omarchy's emoji picker: a small floating window where you type to search.
+
 | Key | Action |
 | --- | --- |
+| Type | Search |
 | ↑ ↓ | Select a plugin |
+| Enter | Open its settings |
 | Space | Turn it on or off |
 | Shift + ← → | Move it along the bar |
-| A | Add a plugin |
-| Delete | Remove the selected plugin |
-| / | Search |
-| Esc | Clear the search |
+| Delete | Remove the open plugin |
+| Ctrl + N | Add a plugin |
 | F5 | Read the plugins again |
-| ? | Show the shortcuts |
-| Q | Quit |
+| Esc | Clear the search, go back or close |
+| F1 | Show the shortcuts |
+| Ctrl + Q | Quit |
 
 The app runs Omarchy's own plugin commands, and follows changes made from the terminal or in `shell.json` while it is open.
 
