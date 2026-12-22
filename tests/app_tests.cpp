@@ -481,6 +481,23 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!help->property("visible").toBool());
 
+        const auto text = [&](const char *name) {
+            auto *label = item(window->contentItem(), name);
+            return label ? label->property("text").toString() : QString();
+        };
+        QTRY_COMPARE(text("name"), QString("Notes"));
+        QTest::keyClick(window, Qt::Key_Down);
+        QCOMPARE(text("name"), QString("Timer"));
+
+        // A letter in the search is text, not a shortcut.
+        QTest::keyClick(window, '/');
+        for (const char letter : {'j', 'o', 't', ' ', 'n'})
+            QTest::keyClick(window, letter);
+        QCOMPARE(text("search"), QString("jot n"));
+        QCOMPARE(text("name"), QString("Notes"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QCOMPARE(text("search"), QString());
+
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
     }

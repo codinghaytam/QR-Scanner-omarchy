@@ -1,7 +1,26 @@
 {
   "%1 was not found. This app needs Omarchy 4.": "%1 was not found. This app needs Omarchy 4.",
+  "About": "About",
+  "After the clock": "After the clock",
+  "Before the clock": "Before the clock",
+  "Center": "Center",
+  "Clear the search": "Clear the search",
+  "Dismiss": "Dismiss",
+  "Included with Omarchy": "Included with Omarchy",
+  "Left": "Left",
+  "No plugin matches your search": "No plugin matches your search",
+  "Off": "Off",
+  "On": "On",
   "Quit": "Quit",
+  "Read the plugins again": "Read the plugins again",
+  "Reading the plugins…": "Reading the plugins…",
+  "Right": "Right",
+  "Search": "Search",
+  "Search plugins": "Search plugins",
+  "Select a plugin": "Select a plugin",
   "Show or hide the shortcuts": "Show or hide the shortcuts",
   "The Omarchy shell is not answering.": "The Omarchy shell is not answering.",
-  "The plugins could not be read.": "The plugins could not be read."
+  "The plugins could not be read.": "The plugins could not be read.",
+  "Tray": "Tray",
+  "Your plugins": "Your plugins"
 }

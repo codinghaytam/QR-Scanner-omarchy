@@ -19,8 +19,64 @@ ApplicationWindow {
     Material.foreground: theme.foreground
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
-    Shortcut { sequence: "?"; onActivated: help.opened ? help.close() : help.open() }
-    Shortcut { sequence: "Q"; onActivated: win.close() }
+    readonly property color dim: Qt.alpha(theme.foreground, 0.7)
+
+    property string selectedId: ""
+    readonly property var shown: {
+        const words = search.text.toLowerCase().split(/\s+/).filter(word => word)
+        return backend.plugins.filter(plugin => {
+            const text = `${plugin.name} ${plugin.description} ${plugin.id}`.toLowerCase()
+            return words.every(word => text.includes(word))
+        })
+    }
+    readonly property int selectedIndex: shown.findIndex(plugin => plugin.id === selectedId)
+    readonly property var selected: shown[selectedIndex] || null
+    onShownChanged: if (selectedIndex < 0 && shown.length > 0) select(shown[0].id)
+
+    readonly property var sectionNames: ({
+        left: qsTr("Left"),
+        centerBegin: qsTr("Before the clock"),
+        center: qsTr("Center"),
+        centerEnd: qsTr("After the clock"),
+        right: qsTr("Right"),
+        tray: qsTr("Tray")
+    })
+    function stateOf(plugin) {
+        if (!plugin.enabled)
+            return qsTr("Off")
+        return plugin.widget ? sectionNames[plugin.section] || plugin.section : qsTr("On")
+    }
+
+    function select(id) {
+        selectedId = id
+        list.positionViewAtIndex(selectedIndex, ListView.Contain)
+    }
+    function step(by) {
+        const next = Math.max(0, Math.min(shown.length - 1, selectedIndex + by))
+        if (shown[next])
+            select(shown[next].id)
+    }
+
+    // Single-key shortcuts are off while a text field has the keyboard, and the
+    // list's keys while any other control has it.
+    readonly property bool typing: activeFocusItem !== null && activeFocusItem.cursorRectangle !== undefined
+    readonly property bool open: help.visible
+    readonly property bool listKeys: !open && !typing && (activeFocusItem === null || list.activeFocus)
+
+    Shortcut { sequence: "Up"; enabled: win.listKeys; onActivated: win.step(-1) }
+    Shortcut { sequence: "Down"; enabled: win.listKeys; onActivated: win.step(1) }
+    Shortcut { sequence: "/"; enabled: !win.open && !win.typing; onActivated: search.forceActiveFocus() }
+    Shortcut { sequence: "F5"; onActivated: backend.refresh() }
+    Shortcut { sequence: "Escape"; enabled: !win.open; onActivated: { search.clear(); list.forceActiveFocus() } }
+    Shortcut { sequence: "?"; enabled: !win.typing; onActivated: help.opened ? help.close() : help.open() }
+    Shortcut { sequence: "Q"; enabled: !win.typing; onActivated: win.close() }
+
+    component Heading: Label {
+        Layout.fillWidth: true
+        Layout.topMargin: 20
+        font.pixelSize: 16
+        font.bold: true
+    }
 
     // Right-to-left languages mirror the window; the Translator sets the
     // application's layout direction.
@@ -28,6 +84,210 @@ ApplicationWindow {
         anchors.fill: parent
         LayoutMirroring.enabled: win.rightToLeft
         LayoutMirroring.childrenInherit: true
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 0
+
+            Rectangle {
+                objectName: "errorBar"
+                Layout.fillWidth: true
+                Layout.preferredHeight: errorRow.implicitHeight + 16
+                visible: backend.error !== ""
+                color: Qt.alpha(theme.colors.red || "#e05050", 0.2)
+
+                RowLayout {
+                    id: errorRow
+                    anchors.fill: parent
+                    anchors.leftMargin: 16
+                    anchors.rightMargin: 8
+
+                    Label {
+                        objectName: "error"
+                        Layout.fillWidth: true
+                        text: backend.error
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                    }
+                    ToolButton {
+                        text: "✕"
+                        focusPolicy: Qt.TabFocus
+                        Accessible.name: qsTr("Dismiss")
+                        onClicked: backend.clearError()
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: 0
+
+                Rectangle {
+                    Layout.preferredWidth: 320
+                    Layout.fillHeight: true
+                    color: theme.colors.lighter_background || theme.background
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        spacing: 8
+
+                        TextField {
+                            id: search
+                            objectName: "search"
+                            Layout.fillWidth: true
+                            Layout.topMargin: 4
+                            placeholderText: qsTr("Search plugins")
+                            Material.roundedScale: theme.radius
+                            onAccepted: list.forceActiveFocus()
+                        }
+
+                        ListView {
+                            id: list
+                            objectName: "list"
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            focus: true
+                            clip: true
+                            spacing: 2
+                            keyNavigationEnabled: false
+                            boundsBehavior: Flickable.StopAtBounds
+                            // A count keeps the rows, and the scroll position,
+                            // when a plugin changes.
+                            model: win.shown.length
+                            ScrollBar.vertical: ScrollBar {}
+
+                            delegate: Column {
+                                id: row
+                                required property int index
+                                readonly property var plugin: win.shown[index] || null
+                                readonly property bool first: plugin !== null
+                                    && (index === 0 || win.shown[index - 1].builtIn !== plugin.builtIn)
+                                width: ListView.view.width
+
+                                Label {
+                                    visible: row.first
+                                    width: parent.width
+                                    padding: 12
+                                    bottomPadding: 6
+                                    text: row.plugin && row.plugin.builtIn ? qsTr("Included with Omarchy") : qsTr("Your plugins")
+                                    font.pixelSize: 12
+                                    font.bold: true
+                                    color: win.dim
+                                }
+                                Rectangle {
+                                    objectName: row.plugin ? "row:" + row.plugin.id : ""
+                                    width: parent.width
+                                    height: 56
+                                    radius: Math.min(4, theme.radius)
+                                    color: row.index === win.selectedIndex ? theme.colors.selection : "transparent"
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        onClicked: {
+                                            list.forceActiveFocus()
+                                            win.select(row.plugin.id)
+                                        }
+                                    }
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 12
+                                        anchors.rightMargin: 4
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 2
+                                            Label {
+                                                Layout.fillWidth: true
+                                                text: row.plugin ? row.plugin.name : ""
+                                                textFormat: Text.PlainText
+                                                elide: Text.ElideRight
+                                            }
+                                            Label {
+                                                Layout.fillWidth: true
+                                                text: row.plugin ? win.stateOf(row.plugin) : ""
+                                                font.pixelSize: 12
+                                                opacity: 0.7
+                                                elide: Text.ElideRight
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Label {
+                                anchors.centerIn: parent
+                                width: parent.width - 32
+                                visible: list.count === 0
+                                horizontalAlignment: Text.AlignHCenter
+                                wrapMode: Text.Wrap
+                                text: backend.loaded ? qsTr("No plugin matches your search") : qsTr("Reading the plugins…")
+                                color: win.dim
+                            }
+                        }
+                    }
+                }
+
+                ScrollView {
+                    id: scroll
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    contentWidth: availableWidth
+                    visible: win.selected !== null
+
+                    ColumnLayout {
+                        x: 32
+                        width: scroll.availableWidth - 64
+                        spacing: 8
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.topMargin: 28
+                            spacing: 16
+
+                            Label {
+                                objectName: "name"
+                                Layout.fillWidth: true
+                                text: win.selected ? win.selected.name : ""
+                                textFormat: Text.PlainText
+                                font.pixelSize: 28
+                                wrapMode: Text.Wrap
+                            }
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            visible: text !== ""
+                            text: win.selected ? win.selected.description : ""
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                        }
+
+                        Heading { text: qsTr("About") }
+                        Label {
+                            Layout.fillWidth: true
+                            text: win.selected ? win.selected.id : ""
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                            color: win.dim
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: win.selected ? win.selected.folder : ""
+                            textFormat: Text.PlainText
+                            wrapMode: Text.WrapAnywhere
+                            color: win.dim
+                        }
+                        Item { Layout.preferredHeight: 24 }
+                    }
+                }
+                Item {
+                    visible: win.selected === null
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                }
+            }
+        }
     }
 
     Popup {
@@ -52,6 +312,10 @@ ApplicationWindow {
 
             Repeater {
                 model: [
+                    { keys: "↑ ↓", action: qsTr("Select a plugin") },
+                    { keys: "/", action: qsTr("Search") },
+                    { keys: "Esc", action: qsTr("Clear the search") },
+                    { keys: "F5", action: qsTr("Read the plugins again") },
                     { keys: "?", action: qsTr("Show or hide the shortcuts") },
                     { keys: "Q", action: qsTr("Quit") }
                 ]
