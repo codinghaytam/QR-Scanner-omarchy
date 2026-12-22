@@ -5,6 +5,7 @@ A control center for the plugins of the Omarchy shell, so you don't have to edit
 - **Turn plugins on and off.** The app remembers the place and settings of a plugin you turn off, and puts them back when you turn it on.
 - **Place them on the bar.** Pick a section, or move a plugin left or right.
 - **Change their settings.** The app builds the form from the settings a plugin declares, so it works for any plugin.
+- **Add, update and remove plugins.** Paste a git address or the path of a plugin folder.
 
 It lists the plugins you installed and the bar widgets that come with Omarchy. Two plugins are included:
 
@@ -30,6 +31,8 @@ This installs what's missing (Qt 6, CMake, `zbar`, `python-yaml`), builds the ap
 | ↑ ↓ | Select a plugin |
 | Space | Turn it on or off |
 | Shift + ← → | Move it along the bar |
+| A | Add a plugin |
+| Delete | Remove the selected plugin |
 | / | Search |
 | Esc | Clear the search |
 | F5 | Read the plugins again |
@@ -37,6 +40,14 @@ This installs what's missing (Qt 6, CMake, `zbar`, `python-yaml`), builds the ap
 | Q | Quit |
 
 The app runs Omarchy's own plugin commands, and follows changes made from the terminal or in `shell.json` while it is open.
+
+### Adding a plugin
+
+A git repository needs its `manifest.json` at the top level. A folder is copied to `~/.config/omarchy/plugins`, so to update it, remove it and add the folder again. **Update** works for plugins added from git.
+
+A plugin runs inside the Omarchy shell without a sandbox and can read your files. Only add plugins from people you trust. New plugins start turned off.
+
+Removing a plugin that came from git deletes its folder. A copied folder is kept as a hidden backup in `~/.config/omarchy/plugins`.
 
 ## Keyboard Layouts
 
