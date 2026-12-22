@@ -1,4 +1,7 @@
 {
+  "%1 was not found. This app needs Omarchy 4.": "%1 was not found. This app needs Omarchy 4.",
   "Quit": "Quit",
-  "Show or hide the shortcuts": "Show or hide the shortcuts"
+  "Show or hide the shortcuts": "Show or hide the shortcuts",
+  "The Omarchy shell is not answering.": "The Omarchy shell is not answering.",
+  "The plugins could not be read.": "The plugins could not be read."
 }

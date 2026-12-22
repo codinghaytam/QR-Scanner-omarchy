@@ -13,6 +13,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include "backend.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -40,6 +41,54 @@ QQuickItem *item(QQuickItem *from, const QString &name) {
     }
     return nullptr;
 }
+
+QVariantMap named(const QVariantList &plugins, const QString &id) {
+    for (const QVariant &plugin : plugins)
+        if (plugin.toMap().value("id") == id)
+            return plugin.toMap();
+    return {};
+}
+
+// A desktop with two plugins of the user's, one from Omarchy, and Omarchy
+// commands that answer from files and log how they were called.
+struct Desktop {
+    QTemporaryDir dir;
+    QByteArray path = qgetenv("PATH");
+
+    Desktop() {
+        QDir(dir.path()).mkpath("bin");
+        QDir(dir.path()).mkpath("omarchy/plugins/me.notes");
+        QDir(dir.path()).mkpath("omarchy/plugins/me.timer/.git");
+        write(file("omarchy/plugins/me.timer/.git/config"),
+              "[core]\n\tbare = false\n[remote \"origin\"]\n\turl = https://example.com/timer.git\n");
+        const QByteArray plugins = file("omarchy/plugins").toUtf8();
+        write(file("catalog.json"), R"([
+            {"id": "omarchy.clock", "name": "Clock", "kinds": ["bar-widget"], "firstParty": true, "sourceDir": "/usr/clock"},
+            {"id": "omarchy.lock", "name": "Lock", "kinds": ["service"], "firstParty": true, "sourceDir": "/usr/lock"},
+            {"id": "me.timer", "name": "Timer", "kinds": ["service"], "firstParty": false, "sourceDir": ")" + plugins + R"(/me.timer"},
+            {"id": "me.notes", "name": "Notes", "description": "Jot things down", "kinds": ["bar-widget"], "firstParty": false,
+             "sourceDir": ")" + plugins + R"(/me.notes", "barWidget": {"defaults": {"size": 3}, "schema": [
+                {"key": "size", "type": "integer", "label": "Size", "min": 1, "max": 9},
+                {"key": "color", "type": "enum", "label": "Color", "options": ["red", {"value": "blue", "label": "Deep blue"}], "defaultValue": "red"},
+                {"key": "title", "type": "string"},
+                {"key": "odd", "type": "hologram"}]}}])");
+        write(file("states.json"), R"([{"id": "me.timer", "enabled": true, "canDisable": true},
+                                       {"id": "omarchy.clock", "enabled": true, "canDisable": true}])");
+        layout(R"({"left": [], "center": ["omarchy.clock"], "right": [{"id": "x"}, {"id": "me.notes", "color": "blue"}]})");
+        command("omarchy-plugin-catalog", "cat " + file("catalog.json").toUtf8());
+        command("omarchy-plugin-list", "cat " + file("states.json").toUtf8());
+        qputenv("PATH", file("bin").toUtf8() + ":" + path);
+    }
+    ~Desktop() { qputenv("PATH", path); }
+
+    QString file(const QString &name) const { return dir.path() + "/" + name; }
+    void layout(const QByteArray &json) { write(file("omarchy/shell.json"), R"({"bar": {"layout": )" + json + "}}"); }
+    void command(const QString &name, const QByteArray &body) {
+        const QString script = file("bin/" + name);
+        write(script, "#!/bin/bash\n" + body + "\n");
+        QFile::setPermissions(script, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    }
+};
 
 // A hyprctl that answers with response.json beside it and counts its calls.
 QString fakeHyprctl(const QString &directory) {
@@ -167,6 +216,50 @@ class AppTests : public QObject {
 
 private slots:
     void initTestCase() { QQuickStyle::setStyle("Material"); }
+
+    void listsPluginsAndWhereTheyAre() {
+        Desktop desktop;
+        Backend backend(desktop.file("omarchy"));
+        QTRY_VERIFY(backend.loaded());
+        QCOMPARE(backend.error(), QString());
+
+        // The user's own come first, by name, and Omarchy's services are left out.
+        QStringList ids;
+        for (const QVariant &plugin : backend.plugins())
+            ids << plugin.toMap().value("id").toString();
+        QCOMPARE(ids, QStringList({"me.notes", "me.timer", "omarchy.clock"}));
+
+        const QVariantMap notes = named(backend.plugins(), "me.notes");
+        QCOMPARE(notes["section"].toString(), QString("right"));
+        QCOMPARE(notes["index"].toInt(), 1);
+        QVERIFY(notes["enabled"].toBool() && notes["installed"].toBool());
+        // A service has no place on the bar, and Omarchy's can't be removed.
+        QVERIFY(named(backend.plugins(), "me.timer")["enabled"].toBool());
+        QVERIFY(!named(backend.plugins(), "omarchy.clock")["installed"].toBool());
+    }
+
+    void followsChangesMadeElsewhere() {
+        Desktop desktop;
+        Backend backend(desktop.file("omarchy"));
+        QTRY_VERIFY(backend.loaded());
+        for (const char *section : {"left", "right", "left"}) {
+            desktop.layout("{\"" + QByteArray(section) + "\": [{\"id\": \"me.notes\"}]}");
+            QTRY_COMPARE(named(backend.plugins(), "me.notes")["section"].toString(), QString(section));
+        }
+        desktop.layout("{}");
+        QTRY_VERIFY(!named(backend.plugins(), "me.notes")["enabled"].toBool());
+    }
+
+    void saysWhenTheShellIsNotAnswering() {
+        Desktop desktop;
+        desktop.command("omarchy-plugin-list", "exit 1");
+        Backend backend(desktop.file("omarchy"));
+        QTRY_COMPARE(backend.error(), QString("The Omarchy shell is not answering."));
+        desktop.command("omarchy-plugin-list", "cat " + desktop.file("states.json").toUtf8());
+        backend.refresh();
+        QTRY_VERIFY(backend.loaded());
+        QTRY_COMPARE(backend.error(), QString());
+    }
 
     void themeFallsBack() {
         QTemporaryDir dir;
@@ -361,6 +454,8 @@ private slots:
         Translator translator(dir.path() + "/language");
         QCoreApplication::installTranslator(&translator);
         Theme theme(dir.path());
+        Desktop desktop;
+        Backend backend(desktop.file("omarchy"));
 
         QQmlApplicationEngine engine;
         QStringList warnings;
@@ -370,6 +465,7 @@ private slots:
         });
         engine.rootContext()->setContextProperty("translator", &translator);
         engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
