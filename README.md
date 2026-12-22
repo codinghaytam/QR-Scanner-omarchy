@@ -2,6 +2,9 @@
 
 A control center for the plugins of the Omarchy shell, so you don't have to edit `shell.json` by hand. Open **Omarchy Add-ons** from the app launcher (**Super + Space**).
 
+- **Turn plugins on and off.** The app remembers the place and settings of a plugin you turn off, and puts them back when you turn it on.
+- **Place them on the bar.** Pick a section, or move a plugin left or right.
+
 It lists the plugins you installed and the bar widgets that come with Omarchy. Two plugins are included:
 
 - **Keyboard Layouts** switches, installs and reorders keyboard layouts.
@@ -24,6 +27,8 @@ This installs what's missing (Qt 6, CMake, `zbar`, `python-yaml`), builds the ap
 | Key | Action |
 | --- | --- |
 | ↑ ↓ | Select a plugin |
+| Space | Turn it on or off |
+| Shift + ← → | Move it along the bar |
 | / | Search |
 | Esc | Clear the search |
 | F5 | Read the plugins again |
