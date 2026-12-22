@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "haytam.wifi-qr",
+  "name": "Wi-Fi QR",
+  "version": "1.0.0",
+  "author": "haytam",
+  "description": "Join or share a Wi-Fi network with a QR code",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": {
+    "displayName": "Wi-Fi QR",
+    "description": "Join or share a Wi-Fi network with a QR code",
+    "category": "Network",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "schema": [
+      {
+        "key": "click", "type": "enum", "label": "Left click", "defaultValue": "panel",
+        "options": [{ "value": "panel", "label": "Open panel" }, { "value": "scan", "label": "Scan with camera" }],
+        "description": "A right click does the other one."
+      },
+      { "key": "camera", "type": "path", "label": "Camera", "defaultValue": "", "description": "For example /dev/video2. Leave empty for the first camera." }
+    ]
+  }
+}

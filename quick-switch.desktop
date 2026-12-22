@@ -1,9 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Quick Switch
-Comment=Keyboard layouts and Wi-Fi QR codes
-Exec=omarchy-shell haytam.quick-switch open
-Icon=input-keyboard
-Terminal=false
-Categories=Utility;
-Keywords=keyboard;layout;qwerty;azerty;wifi;qr;

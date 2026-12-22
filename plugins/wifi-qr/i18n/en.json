@@ -1,0 +1,19 @@
+{
+  "tooltip": "Wi-Fi QR codes",
+  "net.off": "Wi-Fi is off",
+  "net.disconnected": "Not connected",
+  "net.signal": "Signal %1%",
+  "net.join": "Join with a QR code",
+  "net.camera": "Camera",
+  "net.screen": "On screen",
+  "net.share": "Show QR code",
+  "net.hide": "Hide QR code",
+  "net.shareTitle": "Share this network",
+  "net.shareHint": "The code contains the Wi-Fi password.",
+  "net.saved": "Saved networks nearby",
+  "net.noneSaved": "No other saved network in range",
+  "net.all": "All networks",
+  "net.connecting": "Connecting...",
+  "net.qrFailed": "The QR code could not be made",
+  "net.connectFailed": "Could not connect to %1"
+}

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Install on Omarchy: the Wi-Fi QR script, its launcher entry and Super+Ctrl+W
-# binding, and the Quick Switch bar widget.
+# binding, and the Keyboard Layouts and Wi-Fi QR plugins.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -9,7 +9,7 @@ command -v omarchy-network-wifi >/dev/null || { echo "Omarchy 4 or newer is requ
 /usr/bin/python3 -c "import yaml" 2>/dev/null || omarchy pkg add python-yaml
 command -v nmcli >/dev/null || { echo "NetworkManager (nmcli) is required" >&2; exit 1; }
 
-install -Dm755 wifi-qr "$HOME/.local/bin/wifi-qr"
+install -Dm755 plugins/wifi-qr/wifi-qr "$HOME/.local/bin/wifi-qr"
 install -Dm644 wifi-qr.desktop "$HOME/.local/share/applications/wifi-qr.desktop"
 sed -i "s|^Exec=.*|Exec=$HOME/.local/bin/wifi-qr|" "$HOME/.local/share/applications/wifi-qr.desktop"
 
@@ -24,13 +24,25 @@ LUA
   hyprctl reload >/dev/null 2>&1 || true
 fi
 
-# The Quick Switch bar widget. The shell keeps old plugin code until it restarts.
-plugin="$HOME/.config/omarchy/plugins/haytam.quick-switch"
-rm -rf "$plugin"
-mkdir -p "$plugin"
-cp -r quick-switch/. "$plugin/"
-install -Dm644 quick-switch.desktop "$HOME/.local/share/applications/quick-switch.desktop"
+# The plugins. One that was installed before stays on or off the bar, as it was.
+plugins="$HOME/.config/omarchy/plugins"
+added=()
+for name in keyboard-layouts wifi-qr; do
+  [[ -d $plugins/haytam.$name ]] || added+=("haytam.$name")
+  rm -rf "$plugins/haytam.$name"
+  mkdir -p "$plugins/haytam.$name"
+  cp -r "plugins/$name/." "$plugins/haytam.$name/"
+done
+# The shell keeps old plugin code until it restarts.
 omarchy restart shell >/dev/null
-omarchy bar put haytam.quick-switch --before omarchy.keyboard-layout
+for id in "${added[@]}"; do
+  omarchy bar put "$id" --before omarchy.keyboard-layout
+done
+
+# Quick Switch was both plugins in one.
+if [[ -d $plugins/haytam.quick-switch ]]; then
+  omarchy plugin disable haytam.quick-switch >/dev/null || true
+  rm -rf "$plugins/haytam.quick-switch" "$HOME/.local/share/applications/quick-switch.desktop"
+fi
 
 echo "Installed. Open \"Wi-Fi QR\" from the launcher or press Super + Ctrl + W."
