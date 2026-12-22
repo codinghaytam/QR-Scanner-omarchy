@@ -332,6 +332,31 @@ private slots:
         QVERIFY(named(backend.plugins(), "me.timer")["enabled"].toBool());
     }
 
+    void readsAndChangesSettings() {
+        Desktop desktop;
+        Backend backend(desktop.file("omarchy"), desktop.file("state"));
+        QTRY_VERIFY(backend.loaded());
+
+        // From the bar, then the setting's default, then the widget's. A type
+        // the app doesn't know is left out.
+        const QVariantList settings = named(backend.plugins(), "me.notes")["settings"].toList();
+        QCOMPARE(settings.size(), 3);
+        QCOMPARE(settings[0].toMap()["value"].toInt(), 3);
+        QCOMPARE(settings[1].toMap()["value"].toString(), QString("blue"));
+        QCOMPARE(settings[1].toMap()["options"].toList()[0].toMap()["label"].toString(), QString("red"));
+        QCOMPARE(settings[1].toMap()["options"].toList()[1].toMap()["label"].toString(), QString("Deep blue"));
+        QCOMPARE(settings[2].toMap()["label"].toString(), QString("title"));
+
+        backend.setSetting("me.notes", "size", 3);
+        QVERIFY(!backend.busy());
+        backend.setSetting("me.notes", "size", 5);
+        backend.setSetting("me.notes", "title", "it's \"here\"");
+        backend.setSetting("me.notes", "unknown", true);
+        QTRY_VERIFY(!backend.busy());
+        QCOMPARE(desktop.calls(), QStringList({"omarchy-bar set me.notes size 5 --json",
+                                               "omarchy-bar set me.notes title \"it's \\\"here\\\"\" --json"}));
+    }
+
     void themeFallsBack() {
         QTemporaryDir dir;
         Theme theme(dir.path());

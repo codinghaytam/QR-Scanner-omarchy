@@ -41,6 +41,7 @@ public:
     Q_INVOKABLE void moveTo(const QString &id, const QString &section);
     // Move one place along the bar, into the next section at the end of one.
     Q_INVOKABLE void nudge(const QString &id, int step);
+    Q_INVOKABLE void setSetting(const QString &id, const QString &key, const QVariant &value);
 
     static QVariantList describe(const QJsonArray &catalog, const QJsonArray &states, const QJsonObject &config,
                                  const QString &pluginDirectory);
