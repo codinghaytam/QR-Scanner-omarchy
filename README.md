@@ -4,6 +4,7 @@ A control center for the plugins of the Omarchy shell, so you don't have to edit
 
 - **Turn plugins on and off.** The app remembers the place and settings of a plugin you turn off, and puts them back when you turn it on.
 - **Place them on the bar.** Pick a section, or move a plugin left or right.
+- **Change their settings.** The app builds the form from the settings a plugin declares, so it works for any plugin.
 
 It lists the plugins you installed and the bar widgets that come with Omarchy. Two plugins are included:
 
