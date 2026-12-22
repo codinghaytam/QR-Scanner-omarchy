@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Quick Switch
+Comment=Switch and install keyboard layouts
+Exec=omarchy-shell haytam.quick-switch open
+Icon=input-keyboard
+Terminal=false
+Categories=Utility;
+Keywords=keyboard;layout;qwerty;azerty;

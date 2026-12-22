@@ -3,7 +3,7 @@
 Two tools for the Omarchy desktop:
 
 - **Wi-Fi QR** joins a Wi-Fi network from a QR code.
-- **Quick Switch** is a bar widget that shows and switches the keyboard layout.
+- **Quick Switch** is a bar widget that switches and installs keyboard layouts.
 
 Join a Wi-Fi network by showing your phone's "Share Wi-Fi" QR code to the laptop webcam. Handy for networks where you never see the password, such as networks that give each device a generated one.
 
@@ -31,13 +31,19 @@ Use another camera with `wifi-qr /dev/video1`. If no code is seen within 90 seco
 
 ## Quick Switch
 
-The bar button shows the active layout. Click it or scroll on it for the next one, and right-click for the previous one.
+The bar button shows the active layout. Click it, or launch "Quick Switch", to open the panel. Scroll on it or right-click it for the next layout.
+
+- **Switch.** Click a layout, or press its number.
+- **Install.** Search by name or format, such as "azerty", "dvorak" or "arabic", and click the result.
+- **Reorder.** Omarchy shortcuts follow the first layout, and the arrow moves a layout up.
+
+Linux allows four layouts at once.
 
 To switch from a hotkey, bind `omarchy-shell haytam.quick-switch next` or `previous`.
 
 ## Requirements
 
-Omarchy 4 (Hyprland), NetworkManager, `zbar`, Python 3, a webcam.
+Omarchy 4 (Hyprland), NetworkManager, `zbar`, Python 3 with `python-yaml`, a webcam.
 
 ## Tests
 

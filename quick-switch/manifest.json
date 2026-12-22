@@ -4,12 +4,12 @@
   "name": "Quick Switch",
   "version": "1.0.0",
   "author": "haytam",
-  "description": "Show and switch the keyboard layout",
+  "description": "Switch and install keyboard layouts",
   "kinds": ["bar-widget"],
   "entryPoints": { "barWidget": "BarWidget.qml" },
   "barWidget": {
     "displayName": "Quick Switch",
-    "description": "Show and switch the keyboard layout",
+    "description": "Switch and install keyboard layouts",
     "category": "Tools",
     "allowMultiple": false,
     "defaultSection": "right"

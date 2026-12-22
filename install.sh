@@ -6,6 +6,7 @@ cd "$(dirname "$0")"
 
 command -v zbarcam >/dev/null || omarchy pkg add zbar
 command -v omarchy-network-wifi >/dev/null || { echo "Omarchy 4 or newer is required" >&2; exit 1; }
+/usr/bin/python3 -c "import yaml" 2>/dev/null || omarchy pkg add python-yaml
 command -v nmcli >/dev/null || { echo "NetworkManager (nmcli) is required" >&2; exit 1; }
 
 install -Dm755 wifi-qr "$HOME/.local/bin/wifi-qr"
@@ -28,6 +29,7 @@ plugin="$HOME/.config/omarchy/plugins/haytam.quick-switch"
 rm -rf "$plugin"
 mkdir -p "$plugin"
 cp -r quick-switch/. "$plugin/"
+install -Dm644 quick-switch.desktop "$HOME/.local/share/applications/quick-switch.desktop"
 omarchy restart shell >/dev/null
 omarchy bar put haytam.quick-switch --before omarchy.keyboard-layout
 
