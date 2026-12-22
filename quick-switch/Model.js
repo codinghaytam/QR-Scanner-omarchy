@@ -106,8 +106,12 @@ function parseList(text) {
   try { var v = JSON.parse(text); return Array.isArray(v) ? v : [] } catch (e) { return [] }
 }
 
+function parseObject(text) {
+  try { var v = JSON.parse(text); return v && typeof v === "object" && !Array.isArray(v) ? v : {} } catch (e) { return {} }
+}
+
 if (typeof module !== "undefined") {
   module.exports = { MAX_LAYOUTS: MAX_LAYOUTS, FAMILIES: FAMILIES, POPULAR: POPULAR, layoutKeys: layoutKeys,
     shortLabel: shortLabel, labels: labels, readKeyboards: readKeyboards, eventKeyboard: eventKeyboard,
-    search: search, digitIndex: digitIndex, parseList: parseList, family: family }
+    search: search, digitIndex: digitIndex, parseList: parseList, parseObject: parseObject, family: family }
 }
