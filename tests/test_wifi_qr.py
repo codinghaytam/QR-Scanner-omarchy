@@ -10,7 +10,7 @@ import tempfile
 import unittest
 
 sys.dont_write_bytecode = True
-SCRIPT = Path(__file__).resolve().parent.parent / "wifi-qr"
+SCRIPT = Path(__file__).resolve().parent.parent / "plugins/wifi-qr/wifi-qr"
 loader = importlib.machinery.SourceFileLoader("wifi_qr", str(SCRIPT))
 wifi_qr = importlib.util.module_from_spec(importlib.util.spec_from_loader("wifi_qr", loader))
 loader.exec_module(wifi_qr)

@@ -1,0 +1,12 @@
+{
+  "tooltip.layout": "Keyboard: %1",
+  "kb.installed": "Installed layouts",
+  "kb.shortcuts": "Desktop shortcuts use the first layout in the list.",
+  "kb.moveUp": "Move up",
+  "kb.remove": "Remove",
+  "kb.add": "Add a layout",
+  "kb.search": "Search: qwerty, dvorak, arabic...",
+  "kb.full": "%1 of %1 slots used. Remove one to add another.",
+  "kb.none": "No layout matches",
+  "kb.working": "Applying..."
+}

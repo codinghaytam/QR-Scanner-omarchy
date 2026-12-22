@@ -1,10 +1,9 @@
 #!/usr/bin/python3
-"""Backend for the Quick Switch bar widget.
+"""Backend for the Keyboard Layouts plugin.
 
   helper.py catalog                 Print every XKB layout as JSON.
   helper.py save ACTIVE KEY...      Install these layouts, in switching order, and
                                     stay on ACTIVE.
-  helper.py nudge ID -1|1           Move a bar widget one place.
 """
 import json
 import os
@@ -14,7 +13,6 @@ import sys
 
 OMARCHY = Path(os.environ.get("OMARCHY_PATH") or "/usr/share/omarchy")
 MAX_LAYOUTS = 4
-SECTIONS = ["left", "centerBegin", "centerEnd", "right"]
 
 
 class Failure(Exception):
@@ -61,34 +59,12 @@ def save(keys, active):
     run(["hyprctl", "switchxkblayout", "all", str(index)])
 
 
-def nudge(widget, step):
-    config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "omarchy/shell.json"
-    layout = json.loads(config.read_text())["bar"]["layout"]
-    ids = {name: [e["id"] if isinstance(e, dict) else e for e in layout.get(name, [])] for name in SECTIONS}
-    section = next((name for name in SECTIONS if widget in ids[name]), None)
-    if section is None:
-        raise Failure("The widget is not on the bar")
-    index = ids[section].index(widget) + step
-    if not 0 <= index < len(ids[section]):
-        # Past the end of a section, continue in the next one.
-        position = SECTIONS.index(section) + step
-        if not 0 <= position < len(SECTIONS):
-            return
-        section = SECTIONS[position]
-        index = 0 if step > 0 else len(ids[section])
-    result = run(["omarchy-bar", "move", widget, "--section", section, "--index", str(index)])
-    if result.returncode:
-        raise Failure(result.stderr.strip())
-
-
 def main(args):
     command, rest = (args[0] if args else ""), args[1:]
     if command == "catalog":
         print(json.dumps([{"key": key, "name": name} for key, name in catalog().items()]))
     elif command == "save" and len(rest) >= 2:
         save(rest[1:], rest[0])
-    elif command == "nudge" and len(rest) == 2 and rest[1] in ("-1", "1"):
-        nudge(rest[0], int(rest[1]))
     else:
         print(__doc__, file=sys.stderr)
         return 2

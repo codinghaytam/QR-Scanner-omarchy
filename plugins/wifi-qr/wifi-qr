@@ -8,10 +8,8 @@ shown, or passed as a command argument, where other programs could read it.
 
 Usage: wifi-qr [/dev/videoN]   Read the code from the webcam.
        wifi-qr --screen        Read a code that is on the screen.
-       wifi-qr --cameras       List the cameras as JSON.
 """
 import json
-from pathlib import Path
 import re
 import subprocess
 import sys
@@ -142,22 +140,8 @@ def scan_screen():
     return output
 
 
-def cameras():
-    found = []
-    for node in sorted(Path("/dev").glob("video*"), key=lambda p: (len(p.name), p.name)):
-        info = run(["v4l2-ctl", "-d", str(node), "--info"]).stdout
-        # A webcam also adds devices that carry metadata and no picture.
-        if re.search(r"^\s+Video Capture$", info.partition("Device Caps")[2], re.M):
-            name = re.search(r"Card type\s*:\s*(.+)", info)
-            found.append({"value": str(node), "label": name.group(1).strip() if name else str(node)})
-    return found
-
-
 def main():
     source = sys.argv[1] if len(sys.argv) > 1 else "/dev/video0"
-    if source == "--cameras":
-        print(json.dumps(cameras()))
-        return
     if source == "--screen":
         output = scan_screen()
     elif source.startswith("-"):

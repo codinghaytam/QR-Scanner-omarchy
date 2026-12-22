@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "haytam.keyboard-layouts",
+  "name": "Keyboard Layouts",
+  "version": "1.0.0",
+  "author": "haytam",
+  "description": "Switch, install and reorder keyboard layouts",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": {
+    "displayName": "Keyboard Layouts",
+    "description": "Switch, install and reorder keyboard layouts",
+    "category": "Tools",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "schema": [
+      {
+        "key": "label", "type": "enum", "label": "Button shows", "defaultValue": "both",
+        "options": [{ "value": "code", "label": "Text" }, { "value": "icon", "label": "Icon" }, { "value": "both", "label": "Both" }]
+      },
+      {
+        "key": "click", "type": "enum", "label": "Left click", "defaultValue": "panel",
+        "options": [{ "value": "panel", "label": "Open panel" }, { "value": "next", "label": "Next layout" }],
+        "description": "A right click does the other one."
+      },
+      { "key": "scroll", "type": "boolean", "label": "Scroll to switch layout", "defaultValue": true }
+    ]
+  }
+}
