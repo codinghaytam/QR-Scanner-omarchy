@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "haytam.quick-switch",
+  "name": "Quick Switch",
+  "version": "1.0.0",
+  "author": "haytam",
+  "description": "Show and switch the keyboard layout",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": {
+    "displayName": "Quick Switch",
+    "description": "Show and switch the keyboard layout",
+    "category": "Tools",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}
