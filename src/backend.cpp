@@ -41,6 +41,37 @@ QString toJson(const QJsonValue &value) {
     return QString::fromUtf8(json.mid(1, json.size() - 2));
 }
 
+// The options of a setting as {value, label}, whether the manifest lists plain
+// words or objects.
+QVariantList options(const QJsonArray &list) {
+    QVariantList result;
+    for (const QJsonValue &option : list) {
+        const QJsonObject object = option.toObject();
+        const QString value = option.isObject() ? object.value("value").toString() : option.toString();
+        result << QVariantMap{{"value", value}, {"label", object.value("label").toString(value)}};
+    }
+    return result;
+}
+
+QVariantList settings(const QJsonArray &schema, const QJsonObject &entry, const QJsonObject &defaults) {
+    static const QStringList known{"integer", "boolean", "enum", "string", "path", "multiselect"};
+    QVariantList result;
+    for (const QJsonValue &item : schema) {
+        QVariantMap setting = item.toObject().toVariantMap();
+        const QString key = setting.value("key").toString();
+        if (key.isEmpty() || !known.contains(setting.value("type").toString()))
+            continue;
+        setting["options"] = options(item.toObject().value("options").toArray());
+        const QJsonValue fallback = item.toObject().value("defaultValue");
+        setting["value"] = (entry.contains(key) ? entry.value(key)
+                            : fallback.isUndefined() ? defaults.value(key) : fallback).toVariant();
+        if (setting.value("label").toString().isEmpty())
+            setting["label"] = key;
+        result << setting;
+    }
+    return result;
+}
+
 } // namespace
 
 Backend::Backend(const QString &configDirectory,
@@ -196,6 +227,7 @@ QVariantList Backend::describe(const QJsonArray &catalog, const QJsonArray &stat
             {"folder", folder},
             {"installed", installed},
         };
+        plugin["settings"] = settings(barWidget.value("schema").toArray(), place.entry, barWidget.value("defaults").toObject());
         result << plugin;
     }
     std::sort(result.begin(), result.end(), [](const QVariant &a, const QVariant &b) {
@@ -332,4 +364,22 @@ void Backend::nudge(const QString &id, int step) {
         index = step > 0 ? 0 : sectionLength(section);
     }
     enqueue({{"omarchy-bar", "move", id, "--section", section, "--index", QString::number(index)}});
+}
+
+void Backend::setSetting(const QString &id, const QString &key, const QVariant &value) {
+    const QVariantMap current = plugin(id);
+    if (!current.value("enabled").toBool())
+        return;
+    QVariantList settings = current.value("settings").toList();
+    const auto setting = std::find_if(settings.begin(), settings.end(),
+                                      [&](const QVariant &one) { return one.toMap().value("key") == key; });
+    if (setting == settings.end() || setting->toMap().value("value") == value)
+        return;
+    QVariantMap changed = setting->toMap();
+    changed["value"] = value;
+    *setting = changed;
+    QVariantMap entry = current.value("entry").toMap();
+    entry[key] = value;
+    patch(id, {{"settings", settings}, {"entry", entry}});
+    enqueue({{"omarchy-bar", "set", id, key, toJson(QJsonValue::fromVariant(value)), "--json"}});
 }
