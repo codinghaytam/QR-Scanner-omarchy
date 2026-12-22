@@ -39,7 +39,9 @@ The bar button shows the active layout. Click it, or launch "Quick Switch", to o
 
 Linux allows four layouts at once.
 
-To switch from a hotkey, bind `omarchy-shell haytam.quick-switch next` or `previous`.
+The **Connect** page joins a network with Wi-Fi QR, from the camera or the screen. It also shows a QR code for the network you are on, reconnects to saved networks nearby, and turns Wi-Fi on and off. The code contains the Wi-Fi password, so only show it to people you want on the network.
+
+To switch from a hotkey, bind `omarchy-shell haytam.quick-switch next` or `previous`. Use `share` to show the QR code.
 
 ## Requirements
 

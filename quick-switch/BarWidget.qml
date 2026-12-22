@@ -8,7 +8,7 @@ import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 
-// Keyboard layouts behind one button on the bar.
+// Keyboard layouts and Wi-Fi QR codes behind one button on the bar.
 Panel {
   id: root
   moduleName: "haytam.quick-switch"
@@ -21,6 +21,7 @@ Panel {
   readonly property color dim: Qt.darker(foreground, 1.4)
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property string helper: decodeURIComponent(String(Qt.resolvedUrl("helper.py")).replace(/^file:\/\//, ""))
+  readonly property string scanner: Quickshell.env("HOME") + "/.local/bin/wifi-qr"
 
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
@@ -31,6 +32,8 @@ Panel {
   readonly property string labelStyle: String(setting("label", "both"))
   readonly property string clickAction: String(setting("click", "panel"))
   readonly property bool scrollSwitches: setting("scroll", true) === true
+  readonly property string startPage: String(setting("page", "keyboard"))
+  readonly property string cameraDevice: String(setting("camera", ""))
 
   // ---- Keyboard layouts ------------------------------------------------------
   property var layouts: []
@@ -148,37 +151,172 @@ Panel {
     function onChanged() { root.readLayouts() }
   }
 
-  // ---- Keyboard cursor --------------------------------------------------------
-  // Up and Down walk the rows. Enter uses the row under the cursor.
+  // ---- Wi-Fi -----------------------------------------------------------------
+  property var wifi: ({})
+  property var nearby: []
+  property var qrRows: []
+  property string joining: ""
+  property string netError: ""
+  readonly property bool wifiOn: wifi.radio === "on"
+  readonly property bool online: wifi.connected === true
+  readonly property var saved: nearby.filter(function(n) { return n.known && !n.connected }).slice(0, 5)
+
+  function readWifi() {
+    if (!statusProc.running) statusProc.running = true
+    if (!nearbyProc.running) nearbyProc.running = true
+  }
+
+  function toggleWifi() {
+    qrRows = []
+    wifi = Object.assign({}, wifi, { radio: wifiOn ? "off" : "on", connected: false })
+    Quickshell.execDetached(["omarchy-network-wifi", wifiOn ? "on" : "off"])
+    wifiSettle.restart()
+  }
+
+  function scan(source) {
+    // The scanner needs the screen, and it has to outlive this panel.
+    if (source === "screen") Quickshell.execDetached([scanner, "--screen"])
+    else Quickshell.execDetached(cameraDevice ? [scanner, cameraDevice] : [scanner])
+    close()
+  }
+
+  function toggleShare() {
+    netError = ""
+    if (qrRows.length > 0) { qrRows = []; return }
+    if (online && !qrProc.running) qrProc.running = true
+  }
+
+  // Set by the share command, which can run before the Wi-Fi state is known.
+  property bool shareWhenOnline: false
+  onWifiChanged: if (shareWhenOnline) Qt.callLater(function() {
+    // Deferred, so `online` has followed the new state.
+    root.shareWhenOnline = false
+    if (root.online && root.opened && root.qrRows.length === 0) root.toggleShare()
+  })
+
+  function joinSaved(ssid) {
+    if (joinProc.running) return
+    netError = ""
+    qrRows = []
+    joining = ssid
+    joinProc.command = ["omarchy-network-wifi", "connect", "--", ssid]
+    joinProc.running = true
+  }
+
+  function openNetworkPanel() {
+    close()
+    Quickshell.execDetached(["omarchy-shell", "omarchy.network", "open"])
+  }
+
+  Process {
+    id: statusProc
+    command: ["omarchy-network-wifi", "status", "--json"]
+    stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.wifi = Model.parseObject(text) }
+  }
+
+  Process {
+    id: nearbyProc
+    command: ["omarchy-network-wifi", "list", "--json"]
+    stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.nearby = Model.parseList(text) }
+  }
+
+  Process {
+    id: qrProc
+    command: ["omarchy-network-qr", "--meta"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      // A code that arrives after the panel closed is dropped.
+      onStreamFinished: root.qrRows = root.opened ? Model.parseQr(text) : []
+    }
+    onExited: function(code) { if (code !== 0) root.netError = strings.t("net.qrFailed") }
+  }
+
+  Process {
+    id: joinProc
+    onExited: function(code) {
+      if (code !== 0) root.netError = strings.t("net.connectFailed").arg(root.joining)
+      root.joining = ""
+      root.readWifi()
+    }
+  }
+
+  // Wi-Fi state is only read while its page is on show.
+  Timer {
+    interval: 5000
+    repeat: true
+    running: root.opened && root.page === "connect"
+    onTriggered: root.readWifi()
+  }
+  Timer { id: wifiSettle; interval: 1500; onTriggered: root.readWifi() }
+
+  // ---- Pages and keyboard cursor ---------------------------------------------
+  // Up and Down walk the rows. Left and Right change the row under the cursor.
+  readonly property var pages: ["keyboard", "connect"]
+  property string page: "keyboard"
   property string cursor: ""
+  property int cursorPart: 0
   readonly property var rows: {
-    var list = layouts.map(function(key, i) { return "layout:" + i })
-    if (!layoutsFull) list.push("search")
-    results.forEach(function(item, i) { list.push("result:" + i) })
+    var list = ["tabs"]
+    if (page === "keyboard") {
+      layouts.forEach(function(key, i) { list.push("layout:" + i) })
+      if (!layoutsFull) list.push("search")
+      results.forEach(function(item, i) { list.push("result:" + i) })
+    } else if (page === "connect") {
+      list.push("wifi", "join")
+      if (online) list.push("share")
+      saved.forEach(function(n, i) { list.push("saved:" + i) })
+      list.push("all")
+    }
     return list
   }
   onRowsChanged: if (cursor !== "" && rows.indexOf(cursor) < 0) cursor = rows[rows.length - 1]
 
-  function moveCursor(step) {
-    var at = rows.indexOf(cursor)
-    cursor = rows[Math.max(0, Math.min(rows.length - 1, at + step))]
-    if (cursor === "search" && panel.loadedContent) panel.loadedContent.focusSearch()
+  function showPage(name) {
+    if (pages.indexOf(name) < 0) return
+    page = name
+    qrRows = []
+    netError = ""
+    error = ""
+    if (name === "connect") readWifi()
+  }
+
+  function openPage(name) {
+    showPage(pages.indexOf(name) >= 0 ? name : startPage)
+    open()
+  }
+
+  function moveCursor(dx, dy) {
+    if (cursor === "") { cursor = "tabs"; if (dy <= 0 && dx === 0) return }
+    if (dy !== 0) {
+      cursor = rows[Math.max(0, Math.min(rows.length - 1, rows.indexOf(cursor) + dy))]
+      cursorPart = 0
+      if (cursor === "search" && panel.loadedContent) panel.loadedContent.focusSearch()
+      return
+    }
+    if (cursor === "tabs") showPage(pages[Math.max(0, Math.min(pages.length - 1, pages.indexOf(page) + dx))])
+    else if (cursor === "join") cursorPart = dx > 0 ? 1 : 0
   }
 
   function activate() {
     var parts = cursor.split(":"), index = Number(parts[1])
     if (parts[0] === "layout") switchTo(index)
     else if (parts[0] === "result") addLayout(results[index].key)
+    else if (parts[0] === "saved") joinSaved(saved[index].ssid)
     else if (cursor === "search") panel.loadedContent.focusSearch()
+    else if (cursor === "wifi") toggleWifi()
+    else if (cursor === "join") scan(cursorPart === 1 ? "screen" : "camera")
+    else if (cursor === "share") toggleShare()
+    else if (cursor === "all") openNetworkPanel()
   }
 
   onOpenedChanged: {
     if (opened) {
       cursor = ""
-      error = ""
       if (catalog.length === 0 && !catalogProc.running) catalogProc.running = true
       readLayouts()
     } else {
+      // The code holds the Wi-Fi password, so it does not stay in memory.
+      qrRows = []
       query = ""
       if (panel.loadedContent) panel.loadedContent.resetSearch()
     }
@@ -186,11 +324,13 @@ Panel {
 
   ShellIpc {
     target: root.ipcTarget
-    function open(): void { root.open() }
-    function show(): void { root.open() }
+    function open(): void { root.openPage("") }
+    function show(): void { root.openPage("") }
     function close(): void { root.close() }
     function hide(): void { root.close() }
-    function toggle(): void { root.opened ? root.close() : root.open() }
+    function toggle(): void { root.opened ? root.close() : root.openPage("") }
+    function page(name: string): void { root.openPage(name) }
+    function share(): void { root.openPage("connect"); root.shareWhenOnline = true }
     function next(): void { root.nextLayout(1) }
     function previous(): void { root.nextLayout(-1) }
   }
@@ -213,7 +353,7 @@ Panel {
       var cycles = (root.clickAction === "next") === (mouseButton === Qt.LeftButton)
       if (cycles) root.nextLayout(1)
       else if (root.opened) root.close()
-      else root.open()
+      else root.openPage("")
     }
     // A touchpad sends many small steps. 120 is one notch of a mouse wheel.
     property int scrolled: 0
@@ -251,6 +391,13 @@ Panel {
     bottomPadding: Style.space(2)
   }
 
+  component Btn: Button {
+    foreground: root.foreground
+    accent: root.accent
+    fontFamily: root.fontFamily
+    bordered: true
+  }
+
   component RowSurface: CursorSurface {
     id: surface
     property string rowKey: ""
@@ -263,6 +410,31 @@ Panel {
     onHasCursorChanged: if (hasCursor && panel.loadedContent) panel.loadedContent.reveal(surface)
     HoverHandler { onHoveredChanged: if (hovered) root.cursor = surface.rowKey }
     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: surface.activated() }
+  }
+
+  component Segments: Row {
+    id: segments
+    property string rowKey: ""
+    property var options: []
+    property string value: ""
+    signal picked(string value)
+    width: parent ? parent.width : 0
+    spacing: Style.spacing.sm
+    Repeater {
+      model: segments.options
+      delegate: Btn {
+        required property var modelData
+        required property int index
+        width: (segments.width - segments.spacing * (segments.options.length - 1)) / segments.options.length
+        horizontalPadding: Style.space(4)
+        text: modelData.label
+        fontSize: Style.font.bodySmall
+        selected: modelData.value === segments.value
+        hasCursor: root.cursor === segments.rowKey && selected
+        onClicked: segments.picked(modelData.value)
+        onHovered: function(on) { if (on) root.cursor = segments.rowKey }
+      }
+    }
   }
 
   // ---- Keyboard page ---------------------------------------------------------
@@ -362,7 +534,7 @@ Panel {
         else if (event.key === Qt.Key_Escape) root.close()
         else if (event.key === Qt.Key_Down || event.key === Qt.Key_Up) {
           panel.loadedContent.forceActiveFocus()
-          root.moveCursor(event.key === Qt.Key_Down ? 1 : -1)
+          root.moveCursor(0, event.key === Qt.Key_Down ? 1 : -1)
         } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
           if (text !== "" && root.results.length > 0) root.addLayout(root.results[0].key)
         } else return
@@ -401,6 +573,152 @@ Panel {
     Note { visible: !root.layoutsFull && root.catalog.length > 0 && root.results.length === 0; text: strings.t("kb.none") }
   }
 
+  // ---- Connect page ----------------------------------------------------------
+  component ConnectPage: Column {
+    spacing: Style.space(6)
+
+    RowSurface {
+      rowKey: "wifi"
+      implicitHeight: Style.space(46)
+      onActivated: root.toggleWifi()
+      Txt {
+        id: wifiIcon
+        anchors.left: parent.left
+        anchors.leftMargin: Style.space(8)
+        anchors.verticalCenter: parent.verticalCenter
+        text: root.wifiOn ? "󰖩" : "󰖪"
+        color: root.online ? root.accent : root.dim
+        font.pixelSize: Style.font.title
+      }
+      Column {
+        anchors.left: wifiIcon.right
+        anchors.leftMargin: Style.space(12)
+        anchors.right: wifiSwitch.left
+        anchors.rightMargin: Style.space(8)
+        anchors.verticalCenter: parent.verticalCenter
+        Txt {
+          width: parent.width
+          text: root.joining !== "" ? strings.t("net.connecting") : root.online ? String(root.wifi.ssid || "")
+            : root.wifiOn ? strings.t("net.disconnected") : strings.t("net.off")
+          font.bold: true
+        }
+        Txt {
+          width: parent.width
+          visible: root.online && root.joining === ""
+          text: strings.t("net.signal").arg(Commons.I18n.formatNumber(Number(root.wifi.signal) || 0)) + " · " + String(root.wifi.ip || "")
+          color: root.dim
+          font.pixelSize: Style.font.caption
+        }
+      }
+      ToggleSwitch {
+        id: wifiSwitch
+        anchors.right: parent.right
+        anchors.rightMargin: Style.space(6)
+        anchors.verticalCenter: parent.verticalCenter
+        checked: root.wifiOn
+        interactive: false
+        trackHeight: Style.space(20)
+        foreground: root.foreground
+        accent: root.accent
+      }
+    }
+    Note { visible: root.netError !== ""; text: root.netError; color: root.urgent }
+
+    Section { text: strings.t("net.join") }
+    Row {
+      width: parent.width
+      spacing: Style.spacing.sm
+      Repeater {
+        model: [{ source: "camera", icon: "󰄀" }, { source: "screen", icon: "󰹑" }]
+        delegate: Btn {
+          required property var modelData
+          required property int index
+          width: (parent.width - parent.spacing) / 2
+          enabled: root.wifiOn
+          opacity: enabled ? 1 : 0.5
+          iconText: modelData.icon
+          text: strings.t("net." + modelData.source)
+          hasCursor: root.cursor === "join" && root.cursorPart === index
+          onClicked: root.scan(modelData.source)
+          onHovered: function(on) { if (on) { root.cursor = "join"; root.cursorPart = index } }
+        }
+      }
+    }
+
+    Section { visible: root.online; text: strings.t("net.shareTitle") }
+    Btn {
+      visible: root.online
+      width: parent.width
+      iconText: "󰐲"
+      text: root.qrRows.length > 0 ? strings.t("net.hide") : strings.t("net.share")
+      hasCursor: root.cursor === "share"
+      onClicked: root.toggleShare()
+      onHovered: function(on) { if (on) root.cursor = "share" }
+    }
+    Rectangle {
+      id: qrCard
+      readonly property int modules: root.qrRows.length
+      readonly property int cell: modules > 0 ? Math.max(3, Math.floor(Style.space(210) / modules)) : 0
+      visible: modules > 0
+      anchors.horizontalCenter: parent.horizontalCenter
+      width: modules * cell
+      height: width
+      color: "white"
+      Canvas {
+        id: qrCanvas
+        anchors.fill: parent
+        antialiasing: false
+        onPaint: {
+          var ctx = getContext("2d")
+          ctx.reset()
+          ctx.fillStyle = "#111111"
+          for (var y = 0; y < qrCard.modules; y++)
+            for (var x = 0; x < qrCard.modules; x++)
+              if (root.qrRows[y].charAt(x) === "1") ctx.fillRect(x * qrCard.cell, y * qrCard.cell, qrCard.cell, qrCard.cell)
+        }
+        Connections { target: root; function onQrRowsChanged() { qrCanvas.requestPaint() } }
+      }
+    }
+    Note { visible: qrCard.visible; text: strings.t("net.shareHint"); horizontalAlignment: Text.AlignHCenter }
+
+    Section { text: strings.t("net.saved") }
+    Note { visible: root.saved.length === 0; text: strings.t("net.noneSaved") }
+    Repeater {
+      model: root.saved
+      delegate: RowSurface {
+        id: savedRow
+        required property var modelData
+        required property int index
+        rowKey: "saved:" + index
+        opacity: root.joining === "" || root.joining === modelData.ssid ? 1 : 0.5
+        onActivated: root.joinSaved(modelData.ssid)
+        Txt {
+          anchors.left: parent.left
+          anchors.leftMargin: Style.space(8)
+          anchors.right: strength.left
+          anchors.verticalCenter: parent.verticalCenter
+          text: "󰖩  " + savedRow.modelData.ssid
+        }
+        Txt {
+          id: strength
+          anchors.right: parent.right
+          anchors.rightMargin: Style.space(8)
+          anchors.verticalCenter: parent.verticalCenter
+          text: Commons.I18n.formatNumber(Number(savedRow.modelData.signal) || 0) + "%"
+          color: root.dim
+          font.pixelSize: Style.font.caption
+        }
+      }
+    }
+    Btn {
+      width: parent.width
+      text: strings.t("net.all")
+      hasCursor: root.cursor === "all"
+      onClicked: root.openNetworkPanel()
+      onHovered: function(on) { if (on) root.cursor = "all" }
+    }
+  }
+
   // ---- Panel -----------------------------------------------------------------
   KeyboardPanel {
     id: panel
@@ -431,12 +749,13 @@ Panel {
         else if (bottom > flick.contentY + flick.height) flick.contentY = Math.min(max, bottom - flick.height + Style.space(8))
       }
 
-      onMoveRequested: function(dx, dy) { if (dy !== 0) root.moveCursor(dy) }
+      onMoveRequested: function(dx, dy) { root.moveCursor(dx, dy) }
       onActivateRequested: root.activate()
       onCloseRequested: root.close()
       onDeleteRequested: if (root.cursor.indexOf("layout:") === 0) root.removeLayout(Number(root.cursor.split(":")[1]))
       onTabRequested: function(direction) { root.switchPanel(direction) }
       onTextKey: function(text) {
+        if (root.page !== "keyboard") return
         if (text === "/") focusSearch()
         else root.switchTo(Model.digitIndex(text))
       }
@@ -456,7 +775,14 @@ Panel {
           width: flick.width
           spacing: Style.space(12)
 
-          KeyboardPage { id: keyboardPage; width: parent.width }
+          Segments {
+            rowKey: "tabs"
+            options: root.pages.map(function(name) { return { value: name, label: strings.t("tab." + name) } })
+            value: root.page
+            onPicked: function(v) { root.showPage(v) }
+          }
+          KeyboardPage { id: keyboardPage; width: parent.width; visible: root.page === "keyboard" }
+          ConnectPage { width: parent.width; visible: root.page === "connect" }
         }
       }
     }

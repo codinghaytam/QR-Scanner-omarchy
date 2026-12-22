@@ -4,12 +4,12 @@
   "name": "Quick Switch",
   "version": "1.0.0",
   "author": "haytam",
-  "description": "Switch and install keyboard layouts",
+  "description": "Keyboard layouts and Wi-Fi QR codes",
   "kinds": ["bar-widget"],
   "entryPoints": { "barWidget": "BarWidget.qml" },
   "barWidget": {
     "displayName": "Quick Switch",
-    "description": "Switch and install keyboard layouts",
+    "description": "Keyboard layouts and Wi-Fi QR codes",
     "category": "Tools",
     "allowMultiple": false,
     "defaultSection": "right"
