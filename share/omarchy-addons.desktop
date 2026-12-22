@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Omarchy Add-ons
+Comment=Add, place and configure Omarchy plugins
+Exec=omarchy-addons
+Icon=omarchy-addons
+Terminal=false
+Categories=Settings;
+StartupWMClass=omarchy-addons
+Keywords=plugin;addon;widget;bar;
