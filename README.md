@@ -18,13 +18,13 @@ This installs `zbar` if it's missing, adds **Wi-Fi QR** to the app launcher and 
 2. On your phone, open Wi-Fi, tap the network, then tap **Share**.
 3. Hold the QR code up to the camera.
 
-The webcam window closes once the code is read. The laptop connects through NetworkManager and saves the network with auto-connect on. Notifications show the result. The password is never printed or shown.
+The webcam window closes once the code is read. The laptop connects through NetworkManager and saves the network with auto-connect on. Notifications show the result. The password is never printed, shown, or passed as a command argument.
 
 Use another camera with `wifi-qr /dev/video1`. If no code is seen within 90 seconds, the scan stops.
 
 ## Requirements
 
-Omarchy (Hyprland), NetworkManager, `zbar`, Python 3, a webcam.
+Omarchy 4 (Hyprland), NetworkManager, `zbar`, Python 3, a webcam.
 
 ## Uninstall
 
