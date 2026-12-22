@@ -66,7 +66,10 @@ Linux allows four layouts at once. To switch from a hotkey, bind `omarchy-shell 
 
 Omarchy goes back to the first layout in your list when you log in, lock the screen or close the lid. The app keeps the one you are using. It works with every way of switching, and with the Keyboard Layouts button off the bar.
 
-You type your password on the lock screen with that layout too. At login, the last layout moves to the front of Omarchy's list, so its shortcuts follow it. A non-Latin layout such as Arabic never goes first, because the shortcuts need Latin letters. The login screen keeps the system's layout.
+You type your password on the lock screen with that layout too. At login, the last layout moves to the front of Omarchy's list, so its shortcuts follow it. A non-Latin layout such as Arabic never goes first, because the shortcuts need Latin letters.
+
+> [!NOTE]
+> The screens that ask for a password before your session starts don't follow the app: the disk password screen after a restart, and the login screen after a logout. They use the system's layout, set by `XKBLAYOUT` in `/etc/vconsole.conf`. The app doesn't change that file. On Omarchy's login screen, Shift + Tab switches between that layout and US.
 
 ## Wi-Fi QR
 
