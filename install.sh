@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Install Wi-Fi QR on Omarchy: script, app launcher entry, Super+Ctrl+W binding.
+# Install on Omarchy: the Wi-Fi QR script, its launcher entry and Super+Ctrl+W
+# binding, and the Quick Switch bar widget.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -21,5 +22,13 @@ o.bind("SUPER + CTRL + W", "Wi-Fi QR scan", { launch = "$HOME/.local/bin/wifi-qr
 LUA
   hyprctl reload >/dev/null 2>&1 || true
 fi
+
+# The Quick Switch bar widget. The shell keeps old plugin code until it restarts.
+plugin="$HOME/.config/omarchy/plugins/haytam.quick-switch"
+rm -rf "$plugin"
+mkdir -p "$plugin"
+cp -r quick-switch/. "$plugin/"
+omarchy restart shell >/dev/null
+omarchy bar put haytam.quick-switch --before omarchy.keyboard-layout
 
 echo "Installed. Open \"Wi-Fi QR\" from the launcher or press Super + Ctrl + W."

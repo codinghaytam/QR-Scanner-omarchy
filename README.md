@@ -1,4 +1,9 @@
-# Wi-Fi QR for Omarchy
+# Wi-Fi QR and Quick Switch for Omarchy
+
+Two tools for the Omarchy desktop:
+
+- **Wi-Fi QR** joins a Wi-Fi network from a QR code.
+- **Quick Switch** is a bar widget that shows and switches the keyboard layout.
 
 Join a Wi-Fi network by showing your phone's "Share Wi-Fi" QR code to the laptop webcam. Handy for networks where you never see the password, such as networks that give each device a generated one.
 
@@ -10,9 +15,9 @@ cd QR-Scanner-omarchy
 ./install.sh
 ```
 
-This installs `zbar` if it's missing, adds **Wi-Fi QR** to the app launcher and binds it to **Super + Ctrl + W**.
+This installs `zbar` if it's missing, adds **Wi-Fi QR** to the app launcher and binds it to **Super + Ctrl + W**. It also puts Quick Switch on the bar, which restarts the Omarchy shell once.
 
-## Use
+## Wi-Fi QR
 
 1. Press **Super + Ctrl + W** (or launch "Wi-Fi QR").
 2. On your phone, open Wi-Fi, tap the network, then tap **Share**.
@@ -24,9 +29,22 @@ If the code is on your screen, for example in a chat or a video call, run `wifi-
 
 Use another camera with `wifi-qr /dev/video1`. If no code is seen within 90 seconds, the scan stops.
 
+## Quick Switch
+
+The bar button shows the active layout. Click it or scroll on it for the next one, and right-click for the previous one.
+
+To switch from a hotkey, bind `omarchy-shell haytam.quick-switch next` or `previous`.
+
 ## Requirements
 
 Omarchy 4 (Hyprland), NetworkManager, `zbar`, Python 3, a webcam.
+
+## Tests
+
+```bash
+python3 -m unittest discover tests
+node tests/model.test.js
+```
 
 ## Uninstall
 
