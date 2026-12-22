@@ -7,9 +7,10 @@ A control center for the plugins of the Omarchy shell, so you don't have to edit
 - **Change their settings.** The app builds the form from the settings a plugin declares, so it works for any plugin.
 - **Add, update and remove plugins.** Paste a git address or the path of a plugin folder.
 
-It lists the plugins you installed and the bar widgets that come with Omarchy. Two plugins are included:
+It lists the plugins you installed and the bar widgets that come with Omarchy. Three plugins are included:
 
 - **Keyboard Layouts** switches, installs and reorders keyboard layouts.
+- **Keyboard Memory** keeps the last keyboard layout after a restart or logout.
 - **Wi-Fi QR** joins or shares a Wi-Fi network with a QR code.
 
 Each one works alone, so you can keep one on the bar and turn the other off.
@@ -22,7 +23,7 @@ cd QR-Scanner-omarchy
 ./install.sh
 ```
 
-This installs what's missing (Qt 6, CMake, `zbar`, `python-yaml`), builds the app, puts both plugins on the bar, and binds the camera scan to **Super + Ctrl + W**. The Omarchy shell restarts once.
+This installs what's missing (Qt 6, CMake, `zbar`, `python-yaml`), builds the app, puts Keyboard Layouts and Wi-Fi QR on the bar, turns on Keyboard Memory, and binds the camera scan to **Super + Ctrl + W**. The Omarchy shell restarts once.
 
 ## The app
 
@@ -62,6 +63,12 @@ The bar button shows the active layout. Click it to open the panel. Scroll on it
 
 Linux allows four layouts at once. To switch from a hotkey, bind `omarchy-shell haytam.keyboard-layouts next` or `previous`.
 
+## Keyboard Memory
+
+Hyprland starts each session on the first layout in your list. This plugin saves the layout every time you switch, and puts it back when you log in or plug in a keyboard. It has no button, and works with any way of switching, including Omarchy's own indicator and hotkeys.
+
+The login screen is separate. It uses the system's keyboard layout.
+
 ## Wi-Fi QR
 
 Join a network by showing your phone's "Share Wi-Fi" QR code to the webcam. Handy for networks where you never see the password, such as networks that give each device a generated one.
@@ -88,6 +95,7 @@ Omarchy 4 (Hyprland), NetworkManager, `zbar`, Python 3 with `python-yaml`, a web
 bin/test
 python3 -m unittest discover tests
 node tests/model.test.js
+node tests/keyboard-memory.test.js
 node tests/wifi-model.test.js
 ```
 

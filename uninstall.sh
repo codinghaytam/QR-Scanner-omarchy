@@ -9,9 +9,9 @@ if [[ -f $bindings ]]; then
   sed -i '/Join a Wi-Fi network by scanning its share QR code/d;/wifi-qr/d' "$bindings"
   hyprctl reload >/dev/null 2>&1 || true
 fi
-for id in haytam.keyboard-layouts haytam.wifi-qr; do
+for id in haytam.keyboard-layouts haytam.keyboard-memory haytam.wifi-qr; do
   omarchy plugin disable "$id" >/dev/null 2>&1 || true
   rm -rf "$HOME/.config/omarchy/plugins/$id"
 done
 omarchy restart shell >/dev/null 2>&1 || true
-echo "Removed Omarchy Add-ons and the Keyboard Layouts and Wi-Fi QR plugins."
+echo "Removed Omarchy Add-ons and its plugins."

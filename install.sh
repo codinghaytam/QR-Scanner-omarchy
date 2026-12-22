@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Install on Omarchy: the Omarchy Add-ons app, the Keyboard Layouts and Wi-Fi QR
-# plugins, and the Wi-Fi QR script with its launcher entry and Super+Ctrl+W
+# Install on Omarchy: the Omarchy Add-ons app, the Keyboard Layouts, Keyboard
+# Memory and Wi-Fi QR plugins, and the Wi-Fi QR script with its launcher entry and Super+Ctrl+W
 # binding.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -30,10 +30,10 @@ LUA
   hyprctl reload >/dev/null 2>&1 || true
 fi
 
-# The plugins. One that was installed before stays on or off the bar, as it was.
+# The plugins. One that was installed before stays on or off, as it was.
 plugins="$HOME/.config/omarchy/plugins"
 added=()
-for name in keyboard-layouts wifi-qr; do
+for name in keyboard-layouts keyboard-memory wifi-qr; do
   [[ -d $plugins/haytam.$name ]] || added+=("haytam.$name")
   rm -rf "$plugins/haytam.$name"
   mkdir -p "$plugins/haytam.$name"
@@ -42,7 +42,11 @@ done
 # The shell keeps old plugin code until it restarts.
 omarchy restart shell >/dev/null
 for id in "${added[@]}"; do
-  omarchy bar put "$id" --before omarchy.keyboard-layout
+  if [[ $id == haytam.keyboard-memory ]]; then
+    omarchy plugin enable "$id"
+  else
+    omarchy bar put "$id" --before omarchy.keyboard-layout
+  fi
 done
 
 # Quick Switch was both plugins in one.
