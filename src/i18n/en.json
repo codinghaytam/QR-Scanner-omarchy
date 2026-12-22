@@ -23,6 +23,7 @@
   "Search": "Search",
   "Search plugins": "Search plugins",
   "Select a plugin": "Select a plugin",
+  "Settings": "Settings",
   "Show or hide the shortcuts": "Show or hide the shortcuts",
   "The Omarchy shell is not answering.": "The Omarchy shell is not answering.",
   "The change could not be made.": "The change could not be made.",
@@ -30,5 +31,6 @@
   "The settings of %1 could not be saved, so it was left on.": "The settings of %1 could not be saved, so it was left on.",
   "Tray": "Tray",
   "Turn it on or off": "Turn it on or off",
+  "Turn the plugin on to change its settings.": "Turn the plugin on to change its settings.",
   "Your plugins": "Your plugins"
 }

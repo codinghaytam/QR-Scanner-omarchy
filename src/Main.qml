@@ -48,9 +48,13 @@ ApplicationWindow {
     }
 
     function select(id) {
+        // Emptying the form first gives each plugin its own fields.
+        formId = ""
         selectedId = id
+        formId = id
         list.positionViewAtIndex(selectedIndex, ListView.Contain)
     }
+    property string formId: ""
     function step(by) {
         const next = Math.max(0, Math.min(shown.length - 1, selectedIndex + by))
         if (shown[next])
@@ -323,6 +327,29 @@ ApplicationWindow {
                                 objectName: "later"
                                 text: qsTr("Move right")
                                 onClicked: backend.nudge(win.selectedId, 1)
+                            }
+                        }
+
+                        Heading {
+                            visible: form.count > 0
+                            text: qsTr("Settings")
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            visible: form.count > 0 && !win.selected.enabled
+                            text: qsTr("Turn the plugin on to change its settings.")
+                            wrapMode: Text.Wrap
+                            color: win.dim
+                        }
+                        Repeater {
+                            id: form
+                            model: win.selected && win.formId === win.selectedId ? win.selected.settings.length : 0
+                            delegate: SettingField {
+                                required property int index
+                                Layout.fillWidth: true
+                                setting: win.selected && win.selected.settings[index] || {}
+                                enabled: win.selected !== null && win.selected.enabled
+                                onEdited: value => backend.setSetting(win.selectedId, setting.key, value)
                             }
                         }
 

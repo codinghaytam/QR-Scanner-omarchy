@@ -614,6 +614,17 @@ private slots:
         QTRY_VERIFY(!backend.busy());
         QCOMPARE(desktop.calls().last(), QString("omarchy-plugin-disable me.notes"));
 
+        // What is typed is saved for the plugin it was typed for, also when
+        // another plugin is clicked next.
+        auto *title = item(window->contentItem(), "setting:title");
+        QVERIFY(title);
+        title->forceActiveFocus();
+        QTest::keyClick(window, 'q');
+        click("row:me.timer");
+        QTRY_VERIFY(!backend.busy());
+        QCOMPARE(desktop.calls().last(), QString("omarchy-bar set me.notes title \"q\" --json"));
+        QVERIFY(!item(window->contentItem(), "setting:title"));
+
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
     }
