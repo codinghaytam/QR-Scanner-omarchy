@@ -61,10 +61,15 @@ def scan(device):
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=TIMEOUT)
     except subprocess.TimeoutExpired:
         fail("No QR code found", f"Gave up after {TIMEOUT} seconds.")
-    lines = [l for l in p.stdout.splitlines() if l.strip()]
-    if not lines:
+    if not p.stdout.strip():
         fail("Scan cancelled", p.stderr.strip()[-200:] or "Camera window closed.")
-    return lines[0].strip()
+    return p.stdout
+
+
+def pick_wifi(output):
+    """The first Wi-Fi code among everything that was read."""
+    codes = (parse_wifi_qr(line.strip()) for line in output.splitlines())
+    return next((fields for fields in codes if fields and fields.get("S")), None)
 
 
 def run(args, secret=None):
@@ -113,10 +118,8 @@ def main():
 
     notify("Show the Wi-Fi QR code to the camera",
            "On your phone: Wi-Fi → tap the network → Share.")
-    raw = scan(device)
-
-    fields = parse_wifi_qr(raw)
-    if not fields or not fields.get("S"):
+    fields = pick_wifi(scan(device))
+    if not fields:
         fail("That is not a Wi-Fi QR code", "Use the phone's Wi-Fi Share code.")
 
     join(fields)
