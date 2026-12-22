@@ -20,7 +20,9 @@
   "Select a plugin": "Select a plugin",
   "Show or hide the shortcuts": "Show or hide the shortcuts",
   "The Omarchy shell is not answering.": "The Omarchy shell is not answering.",
+  "The change could not be made.": "The change could not be made.",
   "The plugins could not be read.": "The plugins could not be read.",
+  "The settings of %1 could not be saved, so it was left on.": "The settings of %1 could not be saved, so it was left on.",
   "Tray": "Tray",
   "Your plugins": "Your plugins"
 }

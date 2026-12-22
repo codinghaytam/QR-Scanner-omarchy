@@ -77,6 +77,8 @@ struct Desktop {
         layout(R"({"left": [], "center": ["omarchy.clock"], "right": [{"id": "x"}, {"id": "me.notes", "color": "blue"}]})");
         command("omarchy-plugin-catalog", "cat " + file("catalog.json").toUtf8());
         command("omarchy-plugin-list", "cat " + file("states.json").toUtf8());
+        for (const char *name : {"omarchy-plugin-enable", "omarchy-plugin-disable", "omarchy-bar"})
+            command(name, log());
         qputenv("PATH", file("bin").toUtf8() + ":" + path);
     }
     ~Desktop() { qputenv("PATH", path); }
@@ -87,6 +89,12 @@ struct Desktop {
         const QString script = file("bin/" + name);
         write(script, "#!/bin/bash\n" + body + "\n");
         QFile::setPermissions(script, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    }
+    QByteArray log() const { return "echo \"${0##*/} $*\" >> " + file("calls").toUtf8(); }
+    QStringList calls() const {
+        QFile calls(file("calls"));
+        return calls.open(QIODevice::ReadOnly)
+            ? QString::fromUtf8(calls.readAll()).split('\n', Qt::SkipEmptyParts) : QStringList();
     }
 };
 
@@ -259,6 +267,69 @@ private slots:
         backend.refresh();
         QTRY_VERIFY(backend.loaded());
         QTRY_COMPARE(backend.error(), QString());
+    }
+
+    void turnsAPluginBackOnWhereItWas() {
+        Desktop desktop;
+        Backend backend(desktop.file("omarchy"), desktop.file("state"));
+        QTRY_VERIFY(backend.loaded());
+
+        backend.setEnabled("me.notes", false);
+        QVERIFY(!named(backend.plugins(), "me.notes")["enabled"].toBool());
+        desktop.layout(R"({"right": [{"id": "x"}, {"id": "y"}]})");
+        QTRY_VERIFY(!backend.busy());
+        QCOMPARE(desktop.calls(), QStringList{"omarchy-plugin-disable me.notes"});
+
+        // A new window still knows the place and the settings.
+        Backend later(desktop.file("omarchy"), desktop.file("state"));
+        QTRY_VERIFY(later.loaded());
+        later.setEnabled("me.notes", true);
+        QTRY_VERIFY(!later.busy());
+        QCOMPARE(desktop.calls().mid(1), QStringList({"omarchy-plugin-enable me.notes --section right --index 1",
+                                                      "omarchy-bar set me.notes color \"blue\" --json"}));
+    }
+
+    void leavesAPluginOnWhenItsSettingsCannotBeKept() {
+        Desktop desktop;
+        QVERIFY(write(desktop.file("state"), "a file where the folder should be"));
+        Backend backend(desktop.file("omarchy"), desktop.file("state"));
+        QTRY_VERIFY(backend.loaded());
+        backend.setEnabled("me.notes", false);
+        QVERIFY(!backend.error().isEmpty());
+        QVERIFY(!backend.busy());
+        QVERIFY(named(backend.plugins(), "me.notes")["enabled"].toBool());
+    }
+
+    void movesAlongTheBar() {
+        Desktop desktop;
+        Backend backend(desktop.file("omarchy"), desktop.file("state"));
+        QTRY_VERIFY(backend.loaded());
+        const auto after = [&](const std::function<void()> &change) {
+            QFile::remove(desktop.file("calls"));
+            change();
+            [&] { QTRY_VERIFY(!backend.busy()); }();
+            return desktop.calls().join('|');
+        };
+        QCOMPARE(after([&] { backend.nudge("me.notes", -1); }), QString("omarchy-bar move me.notes --section right --index 0"));
+        // Nothing comes after the last section.
+        QCOMPARE(after([&] { backend.nudge("me.notes", 1); }), QString());
+        // Past the start of a section it goes to the end of the one before.
+        QCOMPARE(after([&] { backend.nudge("omarchy.clock", -1); }),
+                 QString("omarchy-bar move omarchy.clock --section centerBegin --index 0"));
+        QCOMPARE(after([&] { backend.moveTo("me.notes", "left"); }), QString("omarchy-bar move me.notes --section left"));
+        QCOMPARE(after([&] { backend.moveTo("me.notes", "right"); }), QString());
+    }
+
+    void showsWhyACommandFailed() {
+        Desktop desktop;
+        desktop.command("omarchy-plugin-disable", "echo Working; echo 'omarchy-plugin-disable: it is stuck' >&2; exit 1");
+        Backend backend(desktop.file("omarchy"), desktop.file("state"));
+        QTRY_VERIFY(backend.loaded());
+        backend.setEnabled("me.timer", false);
+        QTRY_VERIFY(!backend.busy());
+        QCOMPARE(backend.error(), QString("it is stuck"));
+        // The switch goes back.
+        QVERIFY(named(backend.plugins(), "me.timer")["enabled"].toBool());
     }
 
     void themeFallsBack() {
@@ -455,7 +526,7 @@ private slots:
         QCoreApplication::installTranslator(&translator);
         Theme theme(dir.path());
         Desktop desktop;
-        Backend backend(desktop.file("omarchy"));
+        Backend backend(desktop.file("omarchy"), desktop.file("state"));
 
         QQmlApplicationEngine engine;
         QStringList warnings;
