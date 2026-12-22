@@ -25,7 +25,7 @@ int main(int argc, char *argv[]) {
     app.setDesktopFileName("omarchy-addons");
     app.setWindowIcon(QIcon::fromTheme("omarchy-addons", QIcon(":/omarchy-addons.svg")));
 
-    QQuickStyle::setStyle("Material");
+    QQuickStyle::setStyle("Basic");
 
     // Installed before anything is translated, and every qsTr() binding is
     // re-evaluated when the Omarchy language changes.
