@@ -154,6 +154,7 @@ Panel {
   // ---- Wi-Fi -----------------------------------------------------------------
   property var wifi: ({})
   property var nearby: []
+  property var qrRows: []
   property string joining: ""
   property string netError: ""
   readonly property bool wifiOn: wifi.radio === "on"
@@ -166,6 +167,7 @@ Panel {
   }
 
   function toggleWifi() {
+    qrRows = []
     wifi = Object.assign({}, wifi, { radio: wifiOn ? "off" : "on", connected: false })
     Quickshell.execDetached(["omarchy-network-wifi", wifiOn ? "on" : "off"])
     wifiSettle.restart()
@@ -178,9 +180,24 @@ Panel {
     close()
   }
 
+  function toggleShare() {
+    netError = ""
+    if (qrRows.length > 0) { qrRows = []; return }
+    if (online && !qrProc.running) qrProc.running = true
+  }
+
+  // Set by the share command, which can run before the Wi-Fi state is known.
+  property bool shareWhenOnline: false
+  onWifiChanged: if (shareWhenOnline) Qt.callLater(function() {
+    // Deferred, so `online` has followed the new state.
+    root.shareWhenOnline = false
+    if (root.online && root.opened && root.qrRows.length === 0) root.toggleShare()
+  })
+
   function joinSaved(ssid) {
     if (joinProc.running) return
     netError = ""
+    qrRows = []
     joining = ssid
     joinProc.command = ["omarchy-network-wifi", "connect", "--", ssid]
     joinProc.running = true
@@ -201,6 +218,17 @@ Panel {
     id: nearbyProc
     command: ["omarchy-network-wifi", "list", "--json"]
     stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.nearby = Model.parseList(text) }
+  }
+
+  Process {
+    id: qrProc
+    command: ["omarchy-network-qr", "--meta"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      // A code that arrives after the panel closed is dropped.
+      onStreamFinished: root.qrRows = root.opened ? Model.parseQr(text) : []
+    }
+    onExited: function(code) { if (code !== 0) root.netError = strings.t("net.qrFailed") }
   }
 
   Process {
@@ -235,6 +263,7 @@ Panel {
       results.forEach(function(item, i) { list.push("result:" + i) })
     } else if (page === "connect") {
       list.push("wifi", "join")
+      if (online) list.push("share")
       saved.forEach(function(n, i) { list.push("saved:" + i) })
       list.push("all")
     }
@@ -245,6 +274,7 @@ Panel {
   function showPage(name) {
     if (pages.indexOf(name) < 0) return
     page = name
+    qrRows = []
     netError = ""
     error = ""
     if (name === "connect") readWifi()
@@ -275,6 +305,7 @@ Panel {
     else if (cursor === "search") panel.loadedContent.focusSearch()
     else if (cursor === "wifi") toggleWifi()
     else if (cursor === "join") scan(cursorPart === 1 ? "screen" : "camera")
+    else if (cursor === "share") toggleShare()
     else if (cursor === "all") openNetworkPanel()
   }
 
@@ -284,6 +315,8 @@ Panel {
       if (catalog.length === 0 && !catalogProc.running) catalogProc.running = true
       readLayouts()
     } else {
+      // The code holds the Wi-Fi password, so it does not stay in memory.
+      qrRows = []
       query = ""
       if (panel.loadedContent) panel.loadedContent.resetSearch()
     }
@@ -297,6 +330,7 @@ Panel {
     function hide(): void { root.close() }
     function toggle(): void { root.opened ? root.close() : root.openPage("") }
     function page(name: string): void { root.openPage(name) }
+    function share(): void { root.openPage("connect"); root.shareWhenOnline = true }
     function next(): void { root.nextLayout(1) }
     function previous(): void { root.nextLayout(-1) }
   }
@@ -610,6 +644,42 @@ Panel {
         }
       }
     }
+
+    Section { visible: root.online; text: strings.t("net.shareTitle") }
+    Btn {
+      visible: root.online
+      width: parent.width
+      iconText: "󰐲"
+      text: root.qrRows.length > 0 ? strings.t("net.hide") : strings.t("net.share")
+      hasCursor: root.cursor === "share"
+      onClicked: root.toggleShare()
+      onHovered: function(on) { if (on) root.cursor = "share" }
+    }
+    Rectangle {
+      id: qrCard
+      readonly property int modules: root.qrRows.length
+      readonly property int cell: modules > 0 ? Math.max(3, Math.floor(Style.space(210) / modules)) : 0
+      visible: modules > 0
+      anchors.horizontalCenter: parent.horizontalCenter
+      width: modules * cell
+      height: width
+      color: "white"
+      Canvas {
+        id: qrCanvas
+        anchors.fill: parent
+        antialiasing: false
+        onPaint: {
+          var ctx = getContext("2d")
+          ctx.reset()
+          ctx.fillStyle = "#111111"
+          for (var y = 0; y < qrCard.modules; y++)
+            for (var x = 0; x < qrCard.modules; x++)
+              if (root.qrRows[y].charAt(x) === "1") ctx.fillRect(x * qrCard.cell, y * qrCard.cell, qrCard.cell, qrCard.cell)
+        }
+        Connections { target: root; function onQrRowsChanged() { qrCanvas.requestPaint() } }
+      }
+    }
+    Note { visible: qrCard.visible; text: strings.t("net.shareHint"); horizontalAlignment: Text.AlignHCenter }
 
     Section { text: strings.t("net.saved") }
     Note { visible: root.saved.length === 0; text: strings.t("net.noneSaved") }
