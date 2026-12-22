@@ -9,6 +9,7 @@ shown, or passed as a command argument, where other programs could read it.
 Usage: wifi-qr [/dev/videoN]
 """
 import json
+import re
 import subprocess
 import sys
 
@@ -17,8 +18,10 @@ TIMEOUT = 90  # seconds to wait for a code before giving up
 
 
 def notify(summary, body="", urgency="normal", icon="network-wireless"):
+    # Network names come from strangers, and notifications can render markup.
+    summary, body = (re.sub(r"[<>&]", " ", text) for text in (summary, body))
     subprocess.run(
-        ["notify-send", "-a", APP, "-u", urgency, "-i", icon, summary, body],
+        ["notify-send", "-a", APP, "-u", urgency, "-i", icon, "--", summary, body],
         check=False,
     )
 
@@ -72,6 +75,8 @@ def run(args, secret=None):
 def join(fields):
     ssid, password = fields["S"], fields.get("P", "")
     security = fields.get("T", "").upper()
+    if fields.get("E") or "EAP" in security:
+        fail(f"{ssid} needs a username", "Join it from the network panel.")
 
     cmd = ["omarchy-network-wifi", "connect"]
     if fields.get("H", "").lower() == "true":
