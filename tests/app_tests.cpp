@@ -569,6 +569,26 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);
         QCOMPARE(text("search"), QString());
 
+        const auto click = [&](const QString &name) {
+            auto *target = item(window->contentItem(), name);
+            QVERIFY2(target, qPrintable(name));
+            QTest::mouseClick(window, Qt::LeftButton, {},
+                              target->mapToScene(QPointF(target->width() / 2, target->height() / 2)).toPoint());
+        };
+        QTest::keyClick(window, Qt::Key_Left, Qt::ShiftModifier);
+        QTRY_VERIFY(!backend.busy());
+        QCOMPARE(desktop.calls(), QStringList{"omarchy-bar move me.notes --section right --index 0"});
+        // The commands here change nothing, so each switch goes back by itself.
+        for (int i = 0; i < 2; ++i) {
+            click("switch:me.timer");
+            QTRY_VERIFY(!backend.busy());
+            QCOMPARE(desktop.calls().last(), QString("omarchy-plugin-disable me.timer"));
+            QCOMPARE(item(window->contentItem(), "switch:me.timer")->property("checked").toBool(), true);
+        }
+        QTest::keyClick(window, Qt::Key_Space);
+        QTRY_VERIFY(!backend.busy());
+        QCOMPARE(desktop.calls().last(), QString("omarchy-plugin-disable me.notes"));
+
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
     }

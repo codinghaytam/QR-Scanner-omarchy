@@ -8,9 +8,14 @@
   "Dismiss": "Dismiss",
   "Included with Omarchy": "Included with Omarchy",
   "Left": "Left",
+  "Move it along the bar": "Move it along the bar",
+  "Move left": "Move left",
+  "Move right": "Move right",
   "No plugin matches your search": "No plugin matches your search",
   "Off": "Off",
   "On": "On",
+  "On the bar": "On the bar",
+  "Position on the bar": "Position on the bar",
   "Quit": "Quit",
   "Read the plugins again": "Read the plugins again",
   "Reading the plugins…": "Reading the plugins…",
@@ -24,5 +29,6 @@
   "The plugins could not be read.": "The plugins could not be read.",
   "The settings of %1 could not be saved, so it was left on.": "The settings of %1 could not be saved, so it was left on.",
   "Tray": "Tray",
+  "Turn it on or off": "Turn it on or off",
   "Your plugins": "Your plugins"
 }
