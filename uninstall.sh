@@ -4,6 +4,7 @@ rm -f "$HOME/.local/bin/wifi-qr" "$HOME/.local/share/applications/wifi-qr.deskto
 rm -f "$HOME/.local/bin/omarchy-addons" "$HOME/.local/share/applications/omarchy-addons.desktop" \
   "$HOME/.local/share/icons/hicolor/scalable/apps/omarchy-addons.svg"
 rm -rf "$HOME/.local/share/licenses/omarchy-addons" "$HOME/.local/state/omarchy-addons"
+rm -f "$HOME/.local/state/omarchy/toggles/hypr/keep-keyboard-layout.lua"
 bindings="$HOME/.config/hypr/bindings.lua"
 if [[ -f $bindings ]]; then
   sed -i '/Join a Wi-Fi network by scanning its share QR code/d;/wifi-qr/d' "$bindings"
