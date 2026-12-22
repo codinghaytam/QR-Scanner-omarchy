@@ -1,4 +1,5 @@
 {
+  "%1 is already installed.": "%1 is already installed.",
   "%1 was not found. This app needs Omarchy 4.": "%1 was not found. This app needs Omarchy 4.",
   "About": "About",
   "After the clock": "After the clock",
@@ -29,6 +30,7 @@
   "The change could not be made.": "The change could not be made.",
   "The plugins could not be read.": "The plugins could not be read.",
   "The settings of %1 could not be saved, so it was left on.": "The settings of %1 could not be saved, so it was left on.",
+  "There is no folder at %1.": "There is no folder at %1.",
   "Tray": "Tray",
   "Turn it on or off": "Turn it on or off",
   "Turn the plugin on to change its settings.": "Turn the plugin on to change its settings.",

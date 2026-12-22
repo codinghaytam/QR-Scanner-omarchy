@@ -42,6 +42,10 @@ public:
     // Move one place along the bar, into the next section at the end of one.
     Q_INVOKABLE void nudge(const QString &id, int step);
     Q_INVOKABLE void setSetting(const QString &id, const QString &key, const QVariant &value);
+    // A git address, or a plugin folder on this machine.
+    Q_INVOKABLE void add(const QString &source);
+    Q_INVOKABLE void update(const QString &id);
+    Q_INVOKABLE void remove(const QString &id);
 
     static QVariantList describe(const QJsonArray &catalog, const QJsonArray &states, const QJsonObject &config,
                                  const QString &pluginDirectory);
@@ -50,6 +54,7 @@ signals:
     void pluginsChanged();
     void busyChanged();
     void errorChanged();
+    void added();
 
 private:
     using Done = std::function<void(bool ok, const QByteArray &output, const QString &error)>;
