@@ -7,6 +7,7 @@
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QSettings>
 #include <QStandardPaths>
 
 #include <algorithm>
@@ -228,6 +229,10 @@ QVariantList Backend::describe(const QJsonArray &catalog, const QJsonArray &stat
             {"installed", installed},
         };
         plugin["settings"] = settings(barWidget.value("schema").toArray(), place.entry, barWidget.value("defaults").toObject());
+        QString source;
+        if (installed && QFileInfo(folder + "/.git").isDir())
+            source = QSettings(folder + "/.git/config", QSettings::IniFormat).value("remote \"origin\"/url").toString();
+        plugin["source"] = source;
         result << plugin;
     }
     std::sort(result.begin(), result.end(), [](const QVariant &a, const QVariant &b) {
@@ -382,4 +387,44 @@ void Backend::setSetting(const QString &id, const QString &key, const QVariant &
     entry[key] = value;
     patch(id, {{"settings", settings}, {"entry", entry}});
     enqueue({{"omarchy-bar", "set", id, key, toJson(QJsonValue::fromVariant(value)), "--json"}});
+}
+
+void Backend::add(const QString &source) {
+    QString from = source.trimmed();
+    if (from.startsWith("file://"))
+        from = from.mid(7);
+    if (from == "~" || from.startsWith("~/"))
+        from = QDir::homePath() + from.mid(1);
+    if (from.isEmpty())
+        return;
+
+    const auto finished = [this] { emit added(); };
+    if (!from.startsWith('/'))
+        return enqueue({{"omarchy-plugin-add", from, "--yes"}}, finished);
+
+    const QFileInfo folder(from);
+    if (!folder.isDir())
+        return setError(tr("There is no folder at %1.").arg(from));
+    const QString id = readObject(from + "/manifest.json").value("id").toString();
+    if (!plugin(id).isEmpty() || (!id.isEmpty() && QFileInfo::exists(m_configDirectory + "/plugins/" + id)))
+        return setError(tr("%1 is already installed.").arg(id));
+    // The check refuses an id that could leave the plugin folder, and links.
+    enqueue({{"omarchy-plugin-validate", from},
+             {"mkdir", "-p", m_configDirectory + "/plugins"},
+             {"cp", "-rT", "--", from, m_configDirectory + "/plugins/" + id},
+             {"omarchy-shell", "shell", "rescanPlugins"}},
+            finished);
+}
+
+void Backend::update(const QString &id) {
+    const QVariantMap current = plugin(id);
+    // The command takes the folder's name, which can differ from the id.
+    if (!current.value("source").toString().isEmpty())
+        enqueue({{"omarchy-plugin-update", QFileInfo(current.value("folder").toString()).fileName(), "--yes"}});
+}
+
+void Backend::remove(const QString &id) {
+    const QVariantMap current = plugin(id);
+    if (current.value("installed").toBool())
+        enqueue({{"omarchy-plugin-remove", QFileInfo(current.value("folder").toString()).fileName(), "--yes"}});
 }

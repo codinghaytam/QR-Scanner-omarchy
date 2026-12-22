@@ -79,6 +79,9 @@ struct Desktop {
         command("omarchy-plugin-list", "cat " + file("states.json").toUtf8());
         for (const char *name : {"omarchy-plugin-enable", "omarchy-plugin-disable", "omarchy-bar"})
             command(name, log());
+        for (const char *name : {"omarchy-plugin-add", "omarchy-plugin-update", "omarchy-plugin-remove",
+                                 "omarchy-plugin-validate", "omarchy-shell"})
+            command(name, log());
         qputenv("PATH", file("bin").toUtf8() + ":" + path);
     }
     ~Desktop() { qputenv("PATH", path); }
@@ -357,6 +360,58 @@ private slots:
                                                "omarchy-bar set me.notes title \"it's \\\"here\\\"\" --json"}));
     }
 
+    void addsAPlugin() {
+        Desktop desktop;
+        Backend backend(desktop.file("omarchy"), desktop.file("state"));
+        QTRY_VERIFY(backend.loaded());
+        QSignalSpy added(&backend, &Backend::added);
+
+        backend.add(" https://example.com/new.git ");
+        QTRY_COMPARE(added.size(), 1);
+        QCOMPARE(desktop.calls(), QStringList{"omarchy-plugin-add https://example.com/new.git --yes"});
+
+        // A folder is checked, then copied under its id.
+        QVERIFY(QDir(desktop.dir.path()).mkpath("mine"));
+        QVERIFY(write(desktop.file("mine/manifest.json"), R"({"id": "me.new"})"));
+        backend.add(desktop.file("mine"));
+        QTRY_COMPARE(added.size(), 2);
+        QVERIFY(QFile::exists(desktop.file("omarchy/plugins/me.new/manifest.json")));
+        backend.add(desktop.file("mine"));
+        QCOMPARE(backend.error(), QString("me.new is already installed."));
+        QTRY_VERIFY(!backend.busy());
+    }
+
+    void addsNothingThatFailsTheCheck() {
+        Desktop desktop;
+        desktop.command("omarchy-plugin-validate", "echo \"omarchy-plugin-validate: invalid plugin id\" >&2; exit 1");
+        QVERIFY(QDir(desktop.dir.path()).mkpath("bad"));
+        QVERIFY(write(desktop.file("bad/manifest.json"), R"({"id": "../../escaped"})"));
+        Backend backend(desktop.file("omarchy"), desktop.file("state"));
+        QTRY_VERIFY(backend.loaded());
+        QSignalSpy added(&backend, &Backend::added);
+        backend.add(desktop.file("bad"));
+        QTRY_VERIFY(!backend.busy());
+        QCOMPARE(backend.error(), QString("invalid plugin id"));
+        QCOMPARE(added.size(), 0);
+        QVERIFY(!QFile::exists(desktop.file("escaped")));
+        backend.add(desktop.file("nowhere"));
+        QVERIFY(backend.error().startsWith("There is no folder at"));
+    }
+
+    void updatesAndRemovesOnlyWhatItCan() {
+        Desktop desktop;
+        Backend backend(desktop.file("omarchy"), desktop.file("state"));
+        QTRY_VERIFY(backend.loaded());
+        QCOMPARE(named(backend.plugins(), "me.timer")["source"].toString(), QString("https://example.com/timer.git"));
+        backend.update("me.notes");
+        backend.remove("omarchy.clock");
+        QVERIFY(!backend.busy());
+        backend.update("me.timer");
+        backend.remove("me.notes");
+        QTRY_VERIFY(!backend.busy());
+        QCOMPARE(desktop.calls(), QStringList({"omarchy-plugin-update me.timer --yes", "omarchy-plugin-remove me.notes --yes"}));
+    }
+
     void themeFallsBack() {
         QTemporaryDir dir;
         Theme theme(dir.path());
@@ -624,6 +679,25 @@ private slots:
         QTRY_VERIFY(!backend.busy());
         QCOMPARE(desktop.calls().last(), QString("omarchy-bar set me.notes title \"q\" --json"));
         QVERIFY(!item(window->contentItem(), "setting:title"));
+
+        auto *addDialog = window->findChild<QObject *>("addDialog");
+        QTest::keyClick(window, 'a');
+        QTRY_VERIFY(addDialog->property("opened").toBool());
+        for (const char letter : {'g', 'q', '?'})
+            QTest::keyClick(window, letter);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(!addDialog->property("visible").toBool());
+        QCOMPARE(desktop.calls().last(), QString("omarchy-plugin-add gq? --yes"));
+        QTRY_VERIFY(!backend.busy());
+
+        // Removing asks, and Escape keeps the plugin.
+        auto *removeDialog = window->findChild<QObject *>("removeDialog");
+        const int calls = desktop.calls().size();
+        QTest::keyClick(window, Qt::Key_Delete);
+        QTRY_VERIFY(removeDialog->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!removeDialog->property("visible").toBool());
+        QCOMPARE(desktop.calls().size(), calls);
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
