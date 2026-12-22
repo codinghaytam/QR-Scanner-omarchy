@@ -7,6 +7,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
+import "Store.js" as Store
 
 // Keyboard layouts, Wi-Fi QR codes, and the settings for both, behind one
 // button on the bar.
@@ -23,6 +24,10 @@ Panel {
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property string helper: decodeURIComponent(String(Qt.resolvedUrl("helper.py")).replace(/^file:\/\//, ""))
   readonly property string scanner: Quickshell.env("HOME") + "/.local/bin/wifi-qr"
+  readonly property string screenName: {
+    var window = root.QsWindow.window
+    return window && window.screen ? String(window.screen.name) : ""
+  }
 
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
@@ -50,6 +55,48 @@ Panel {
   readonly property bool scrollSwitches: option("scroll", true) === true
   readonly property string startPage: String(option("page", "keyboard"))
   readonly property string cameraDevice: String(option("camera", ""))
+
+  // ---- Bar position ----------------------------------------------------------
+  readonly property string section: {
+    var layout = barFile.config.bar && barFile.config.bar.layout ? barFile.config.bar.layout : {}
+    for (var name in layout) {
+      var entries = Array.isArray(layout[name]) ? layout[name] : []
+      if (entries.some(function(e) { return e && (e.id || e) === root.moduleName })) return name
+    }
+    return ""
+  }
+  readonly property bool builtinShown: JSON.stringify(barFile.config).indexOf('"omarchy.keyboard-layout"') !== -1
+
+  FileView {
+    id: barFile
+    property var config: ({})
+    path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/omarchy/shell.json"
+    watchChanges: true
+    printErrors: false
+    onLoaded: config = Model.parseObject(text())
+    onFileChanged: reload()
+  }
+
+  function moveTo(target) {
+    if (target === section) return
+    Store.requestReopen("settings", screenName)
+    var args = ["omarchy-bar", "move", moduleName, "--section", target]
+    // Start on the clock's side of the section.
+    if (target === "centerEnd" || target === "right") args = args.concat(["--index", "0"])
+    Quickshell.execDetached(args)
+  }
+
+  function nudge(step) {
+    Store.requestReopen("settings", screenName)
+    Quickshell.execDetached(["/usr/bin/python3", helper, "nudge", moduleName, String(step)])
+  }
+
+  function toggleBuiltin() {
+    Store.requestReopen("settings", screenName)
+    Quickshell.execDetached(builtinShown
+      ? ["omarchy-plugin-disable", "omarchy.keyboard-layout"]
+      : ["omarchy-bar", "put", "omarchy.keyboard-layout", "--after", moduleName])
+  }
 
   // ---- Keyboard layouts ------------------------------------------------------
   property var layouts: []
@@ -290,7 +337,7 @@ Panel {
       saved.forEach(function(n, i) { list.push("saved:" + i) })
       list.push("all")
     } else {
-      list.push("label", "click", "page", "scroll")
+      list.push("position", "order", "label", "click", "page", "scroll", "builtin")
       if (cameras.length > 1) list.push("camera")
     }
     return list
@@ -298,6 +345,12 @@ Panel {
   onRowsChanged: if (cursor !== "" && rows.indexOf(cursor) < 0) cursor = rows[rows.length - 1]
 
   readonly property var choices: ({
+    position: [
+      { value: "left", label: strings.t("set.left") },
+      { value: "centerBegin", label: strings.t("set.beforeClock") },
+      { value: "centerEnd", label: strings.t("set.afterClock") },
+      { value: "right", label: strings.t("set.right") }
+    ],
     label: [
       { value: "code", label: strings.t("set.code") },
       { value: "icon", label: strings.t("set.icon") },
@@ -315,6 +368,7 @@ Panel {
   })
 
   function choiceValue(name) {
+    if (name === "position") return section
     if (name === "label") return labelStyle
     if (name === "click") return clickAction
     if (name === "page") return startPage
@@ -322,7 +376,8 @@ Panel {
   }
 
   function choose(name, value) {
-    if (choiceValue(name) !== value) setOption(name, value)
+    if (name === "position") moveTo(value)
+    else if (choiceValue(name) !== value) setOption(name, value)
   }
 
   function showPage(name) {
@@ -350,6 +405,7 @@ Panel {
     }
     if (cursor === "tabs") showPage(pages[Math.max(0, Math.min(pages.length - 1, pages.indexOf(page) + dx))])
     else if (cursor === "join") cursorPart = dx > 0 ? 1 : 0
+    else if (cursor === "order") nudge(dx)
     else if (choices[cursor]) {
       var list = choices[cursor], at = 0
       for (var i = 0; i < list.length; i++) if (list[i].value === choiceValue(cursor)) at = i
@@ -368,6 +424,7 @@ Panel {
     else if (cursor === "share") toggleShare()
     else if (cursor === "all") openNetworkPanel()
     else if (cursor === "scroll") setOption("scroll", !scrollSwitches)
+    else if (cursor === "builtin") toggleBuiltin()
   }
 
   onOpenedChanged: {
@@ -396,7 +453,13 @@ Panel {
     function previous(): void { root.nextLayout(-1) }
   }
 
-  Component.onCompleted: readLayouts()
+  Timer {
+    id: reopen
+    interval: 150
+    onTriggered: { var name = Store.takeReopen(root.screenName); if (name) root.openPage(name) }
+  }
+
+  Component.onCompleted: { readLayouts(); reopen.start() }
 
   // ---- Bar button ------------------------------------------------------------
   WidgetButton {
@@ -823,11 +886,43 @@ Panel {
   component SettingsPage: Column {
     spacing: Style.space(8)
 
+    Section { text: strings.t("set.position") }
+    ChoiceRow { name: "position" }
+    RowSurface {
+      rowKey: "order"
+      onActivated: {}
+      Txt {
+        anchors.left: parent.left
+        anchors.leftMargin: Style.space(6)
+        anchors.verticalCenter: parent.verticalCenter
+        text: strings.t("set.order")
+      }
+      Row {
+        anchors.right: parent.right
+        anchors.rightMargin: Style.space(6)
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: Style.space(6)
+        Repeater {
+          model: [{ icon: "󰁍", step: -1 }, { icon: "󰁔", step: 1 }]
+          delegate: PanelActionButton {
+            required property var modelData
+            iconText: modelData.icon
+            foreground: root.foreground
+            fontFamily: root.fontFamily
+            bordered: true
+            onClicked: root.nudge(modelData.step)
+          }
+        }
+      }
+    }
+
+    PanelSeparator { foreground: root.foreground }
     Section { text: strings.t("set.look") }
     ChoiceRow { name: "label"; title: strings.t("set.label") }
     ChoiceRow { name: "click"; title: strings.t("set.click") }
     ChoiceRow { name: "page"; title: strings.t("set.page") }
     SwitchRow { rowKey: "scroll"; label: strings.t("set.scroll"); checked: root.scrollSwitches; onActivated: root.setOption("scroll", !root.scrollSwitches) }
+    SwitchRow { rowKey: "builtin"; label: strings.t("set.builtin"); checked: root.builtinShown; onActivated: root.toggleBuiltin() }
     ChoiceRow { visible: root.cameras.length > 1; name: "camera"; title: strings.t("set.camera") }
   }
 

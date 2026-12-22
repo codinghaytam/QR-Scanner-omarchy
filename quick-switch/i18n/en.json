@@ -28,6 +28,12 @@
   "net.connecting": "Connecting...",
   "net.qrFailed": "The QR code could not be made",
   "net.connectFailed": "Could not connect to %1",
+  "set.position": "Position on the bar",
+  "set.left": "Left",
+  "set.beforeClock": "Before clock",
+  "set.afterClock": "After clock",
+  "set.right": "Right",
+  "set.order": "Move one place",
   "set.look": "Bar button",
   "set.label": "Show",
   "set.code": "Text",
@@ -38,5 +44,6 @@
   "set.nextLayout": "Next layout",
   "set.scroll": "Scroll to switch layout",
   "set.page": "Opens on",
+  "set.builtin": "Omarchy's own layout indicator",
   "set.camera": "Camera"
 }

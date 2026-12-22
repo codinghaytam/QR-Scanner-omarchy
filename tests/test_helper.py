@@ -1,7 +1,10 @@
 """Run: python3 -m unittest discover tests"""
+import json
+import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import types
 import unittest
 from unittest import mock
@@ -43,6 +46,33 @@ class Save(unittest.TestCase):
             with self.assertRaises(helper.Failure):
                 helper.save(keys, "fr")
         self.assertEqual(self.selected, ["fr"])
+
+
+class Nudge(unittest.TestCase):
+    def move(self, layout, step):
+        """Where the widget is told to go, or None when it stays."""
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "omarchy").mkdir()
+            Path(folder, "omarchy/shell.json").write_text(json.dumps({"bar": {"layout": layout}}))
+            done = subprocess.CompletedProcess([], 0, "", "")
+            with mock.patch.dict(os.environ, XDG_CONFIG_HOME=folder), \
+                    mock.patch.object(helper, "run", return_value=done) as run:
+                helper.nudge("me", step)
+                return (run.call_args.args[0][4], run.call_args.args[0][6]) if run.called else None
+
+    def test_moves_inside_a_section(self):
+        self.assertEqual(self.move({"right": [{"id": "a"}, {"id": "me"}, "b"]}, 1), ("right", "2"))
+
+    def test_continues_in_the_next_section(self):
+        layout = {"centerEnd": [{"id": "a"}], "right": [{"id": "me"}]}
+        self.assertEqual(self.move(layout, -1), ("centerEnd", "1"))
+
+    def test_stops_at_the_end_of_the_bar(self):
+        self.assertIsNone(self.move({"left": [{"id": "me"}]}, -1))
+
+    def test_widget_not_on_the_bar(self):
+        with self.assertRaises(helper.Failure):
+            self.move({"left": []}, 1)
 
 
 if __name__ == "__main__":

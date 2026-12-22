@@ -41,6 +41,8 @@ Linux allows four layouts at once.
 
 The **Connect** page joins a network with Wi-Fi QR, from the camera or the screen. It also shows a QR code for the network you are on, reconnects to saved networks nearby, and turns Wi-Fi on and off. The code contains the Wi-Fi password, so only show it to people you want on the network.
 
+The **Settings** page sets where the button sits on the bar, what it shows, what a left click does, which page opens first, and which camera to use. It can also hide the layout indicator that comes with Omarchy, which appears next to this one when you have two layouts.
+
 To switch from a hotkey, bind `omarchy-shell haytam.quick-switch next` or `previous`. Use `share` to show the QR code.
 
 ## Requirements
