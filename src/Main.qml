@@ -65,17 +65,31 @@ ApplicationWindow {
 
     Shortcut { sequence: "Up"; enabled: win.listKeys; onActivated: win.step(-1) }
     Shortcut { sequence: "Down"; enabled: win.listKeys; onActivated: win.step(1) }
+    Shortcut { sequence: "Space"; enabled: win.listKeys && win.selected !== null; onActivated: win.toggle(win.selected) }
+    Shortcut { sequence: "Shift+Left"; enabled: win.listKeys && win.selected !== null; onActivated: backend.nudge(win.selectedId, -1) }
+    Shortcut { sequence: "Shift+Right"; enabled: win.listKeys && win.selected !== null; onActivated: backend.nudge(win.selectedId, 1) }
     Shortcut { sequence: "/"; enabled: !win.open && !win.typing; onActivated: search.forceActiveFocus() }
     Shortcut { sequence: "F5"; onActivated: backend.refresh() }
     Shortcut { sequence: "Escape"; enabled: !win.open; onActivated: { search.clear(); list.forceActiveFocus() } }
     Shortcut { sequence: "?"; enabled: !win.typing; onActivated: help.opened ? help.close() : help.open() }
     Shortcut { sequence: "Q"; enabled: !win.typing; onActivated: win.close() }
 
+    function toggle(plugin) {
+        if (plugin.canDisable || !plugin.enabled)
+            backend.setEnabled(plugin.id, !plugin.enabled)
+    }
+
     component Heading: Label {
         Layout.fillWidth: true
         Layout.topMargin: 20
         font.pixelSize: 16
         font.bold: true
+    }
+
+    component TextButton: Button {
+        flat: true
+        focusPolicy: Qt.TabFocus
+        Material.roundedScale: theme.radius
     }
 
     // Right-to-left languages mirror the window; the Translator sets the
@@ -212,6 +226,14 @@ ApplicationWindow {
                                                 elide: Text.ElideRight
                                             }
                                         }
+                                        Switch {
+                                            objectName: row.plugin ? "switch:" + row.plugin.id : ""
+                                            focusPolicy: Qt.NoFocus
+                                            Accessible.name: row.plugin ? row.plugin.name : ""
+                                            enabled: row.plugin !== null && (row.plugin.canDisable || !row.plugin.enabled)
+                                            checked: row.plugin !== null && row.plugin.enabled
+                                            onToggled: backend.setEnabled(row.plugin.id, checked)
+                                        }
                                     }
                                 }
                             }
@@ -254,6 +276,13 @@ ApplicationWindow {
                                 font.pixelSize: 28
                                 wrapMode: Text.Wrap
                             }
+                            Switch {
+                                focusPolicy: Qt.TabFocus
+                                text: win.selected && win.selected.widget ? qsTr("On the bar") : qsTr("On")
+                                enabled: win.selected !== null && (win.selected.canDisable || !win.selected.enabled)
+                                checked: win.selected !== null && win.selected.enabled
+                                onToggled: backend.setEnabled(win.selectedId, checked)
+                            }
                         }
                         Label {
                             Layout.fillWidth: true
@@ -261,6 +290,40 @@ ApplicationWindow {
                             text: win.selected ? win.selected.description : ""
                             textFormat: Text.PlainText
                             wrapMode: Text.Wrap
+                        }
+
+                        Heading {
+                            visible: position.visible
+                            text: qsTr("Position on the bar")
+                        }
+                        RowLayout {
+                            id: position
+                            Layout.fillWidth: true
+                            visible: win.selected !== null && win.selected.widget && win.selected.enabled
+                            spacing: 8
+
+                            ComboBox {
+                                id: section
+                                objectName: "section"
+                                Layout.preferredWidth: 220
+                                focusPolicy: Qt.TabFocus
+                                Accessible.name: qsTr("Position on the bar")
+                                Material.roundedScale: theme.radius
+                                readonly property var values: ["left", "centerBegin", "center", "centerEnd", "right", "tray"]
+                                model: values.map(value => win.sectionNames[value])
+                                currentIndex: win.selected ? values.indexOf(win.selected.section) : -1
+                                onActivated: index => backend.moveTo(win.selectedId, values[index])
+                            }
+                            TextButton {
+                                objectName: "earlier"
+                                text: qsTr("Move left")
+                                onClicked: backend.nudge(win.selectedId, -1)
+                            }
+                            TextButton {
+                                objectName: "later"
+                                text: qsTr("Move right")
+                                onClicked: backend.nudge(win.selectedId, 1)
+                            }
                         }
 
                         Heading { text: qsTr("About") }
@@ -313,6 +376,8 @@ ApplicationWindow {
             Repeater {
                 model: [
                     { keys: "↑ ↓", action: qsTr("Select a plugin") },
+                    { keys: "Space", action: qsTr("Turn it on or off") },
+                    { keys: "Shift ← →", action: qsTr("Move it along the bar") },
                     { keys: "/", action: qsTr("Search") },
                     { keys: "Esc", action: qsTr("Clear the search") },
                     { keys: "F5", action: qsTr("Read the plugins again") },

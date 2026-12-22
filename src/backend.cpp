@@ -5,11 +5,16 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QProcess>
+#include <QRegularExpression>
+#include <QSaveFile>
 #include <QStandardPaths>
 
 #include <algorithm>
 
 namespace {
+
+// In the order they run along the bar. The tray's drawer is apart from them.
+const QStringList sections{"left", "centerBegin", "center", "centerEnd", "right"};
 
 QString entryId(const QJsonValue &entry) {
     return entry.isObject() ? entry.toObject().value("id").toString() : entry.toString();
@@ -20,13 +25,34 @@ QJsonObject readObject(const QString &path) {
     return file.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(file.readAll()).object() : QJsonObject();
 }
 
+// What a failed command has to say, without git's progress and the names of
+// the scripts.
+QString reason(const QString &output) {
+    static const QRegularExpression said("^(?:omarchy-[a-z-]+|fatal|error): (.+)$", QRegularExpression::MultilineOption);
+    QStringList lines;
+    for (auto it = said.globalMatch(output); it.hasNext();)
+        lines << it.next().captured(1);
+    return lines.isEmpty() ? output.trimmed().section('\n', -1) : lines.join('\n');
+}
+
+QString toJson(const QJsonValue &value) {
+    // QJsonDocument only writes arrays and objects, so unwrap an array of one.
+    const QByteArray json = QJsonDocument(QJsonArray{value}).toJson(QJsonDocument::Compact);
+    return QString::fromUtf8(json.mid(1, json.size() - 2));
+}
+
 } // namespace
 
 Backend::Backend(const QString &configDirectory,
+                 const QString &stateDirectory,
                  QObject *parent)
     : QObject(parent),
       m_configDirectory(!configDirectory.isEmpty() ? configDirectory
                         : QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/omarchy") {
+    const QString state = !stateDirectory.isEmpty() ? stateDirectory
+        : QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + "/omarchy-addons";
+    m_stateFile = state + "/removed-entries.json";
+
     // One change to the bar rewrites its file several times.
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(150);
@@ -73,6 +99,10 @@ void Backend::start(const QStringList &command, const Done &done) {
 }
 
 void Backend::refresh() {
+    // Reading halfway through would show a state that is about to change. The
+    // last command reads the plugins again.
+    if (m_running)
+        return;
     if (m_refreshing) {
         m_refreshAgain = true;
         return;
@@ -90,6 +120,10 @@ void Backend::refresh() {
             refresh();
             return;
         }
+        if (m_stale) {
+            m_stale = false;
+            emit busyChanged();
+        }
     };
     start({"omarchy-plugin-catalog"}, [this, finish](bool ok, const QByteArray &catalog, const QString &error) {
         if (!ok)
@@ -97,6 +131,8 @@ void Backend::refresh() {
         start({"omarchy-plugin-list", "--json"}, [this, finish, catalog](bool ok, const QByteArray &states, const QString &) {
             if (!ok)
                 return finish(tr("The Omarchy shell is not answering."));
+            if (m_running)
+                return finish({});
             const QVariantList plugins = describe(QJsonDocument::fromJson(catalog).array(),
                                                   QJsonDocument::fromJson(states).array(), readConfig(),
                                                   m_configDirectory + "/plugins");
@@ -169,4 +205,131 @@ QVariantList Backend::describe(const QJsonArray &catalog, const QJsonArray &stat
         return left["name"].toString().localeAwareCompare(right["name"].toString()) < 0;
     });
     return result;
+}
+
+QVariantMap Backend::plugin(const QString &id) const {
+    for (const QVariant &plugin : m_plugins)
+        if (plugin.toMap().value("id") == id)
+            return plugin.toMap();
+    return {};
+}
+
+// Show a change at once. Reading the plugins afterwards corrects it if the
+// command failed.
+void Backend::patch(const QString &id, const QVariantMap &values) {
+    for (QVariant &plugin : m_plugins) {
+        QVariantMap map = plugin.toMap();
+        if (map.value("id") != id)
+            continue;
+        map.insert(values);
+        plugin = map;
+        emit pluginsChanged();
+        return;
+    }
+}
+
+int Backend::sectionLength(const QString &section) const {
+    return readConfig().value("bar").toObject().value("layout").toObject().value(section).toArray().size();
+}
+
+// Run commands one after another, since each changes the same file. A failure
+// drops the rest of its batch.
+void Backend::enqueue(const QList<QStringList> &commands, const std::function<void()> &finished) {
+    for (int i = 0; i < commands.size(); ++i)
+        m_jobs.enqueue({commands[i], finished, i == commands.size() - 1});
+    if (!m_running) {
+        setError({});
+        m_running = true;
+        m_keepRunning = std::make_unique<QEventLoopLocker>();
+        emit busyChanged();
+        runNext();
+    }
+}
+
+void Backend::runNext() {
+    if (m_jobs.isEmpty()) {
+        m_running = false;
+        m_keepRunning.reset();
+        m_stale = true;
+        refresh();
+        return;
+    }
+    const Job job = m_jobs.dequeue();
+    start(job.command, [this, job](bool ok, const QByteArray &output, const QString &error) {
+        if (!ok) {
+            const QString text = reason(error.isEmpty() ? QString::fromUtf8(output) : error);
+            setError(text.isEmpty() ? tr("The change could not be made.") : text);
+            for (bool last = job.last; !last && !m_jobs.isEmpty();)
+                last = m_jobs.dequeue().last;
+        } else if (job.last && job.finished) {
+            job.finished();
+        }
+        runNext();
+    });
+}
+
+void Backend::setEnabled(const QString &id, bool enabled) {
+    const QVariantMap current = plugin(id);
+    if (current.isEmpty() || current.value("enabled").toBool() == enabled)
+        return;
+
+    QJsonObject saved = readObject(m_stateFile);
+    if (!enabled) {
+        if (current.value("widget").toBool()) {
+            saved[id] = QJsonObject{{"section", current.value("section").toString()},
+                                    {"index", current.value("index").toInt()},
+                                    {"entry", QJsonObject::fromVariantMap(current.value("entry").toMap())}};
+            QDir().mkpath(QFileInfo(m_stateFile).path());
+            QSaveFile file(m_stateFile);
+            file.setDirectWriteFallback(false);
+            const QByteArray json = QJsonDocument(saved).toJson();
+            if (!file.open(QIODevice::WriteOnly) || file.write(json) != json.size() || !file.commit())
+                return setError(tr("The settings of %1 could not be saved, so it was left on.").arg(current.value("name").toString()));
+        }
+        patch(id, {{"enabled", false}});
+        return enqueue({{"omarchy-plugin-disable", id}});
+    }
+
+    QStringList enable{"omarchy-plugin-enable", id};
+    QList<QStringList> commands;
+    const QJsonObject before = saved.value(id).toObject();
+    if (const QString section = before.value("section").toString(); !section.isEmpty()) {
+        const int index = std::min(before.value("index").toInt(), sectionLength(section));
+        enable << "--section" << section << "--index" << QString::number(index);
+    }
+    commands << enable;
+    const QJsonObject entry = before.value("entry").toObject();
+    for (auto it = entry.begin(); it != entry.end(); ++it)
+        if (it.key() != "id")
+            commands << QStringList{"omarchy-bar", "set", id, it.key(), toJson(it.value()), "--json"};
+    patch(id, {{"enabled", true}});
+    enqueue(commands);
+}
+
+void Backend::moveTo(const QString &id, const QString &section) {
+    const QVariantMap current = plugin(id);
+    // A place is counted from what was read, so wait for the last move to land.
+    if (busy() || !current.value("enabled").toBool() || current.value("section") == section)
+        return;
+    QStringList command{"omarchy-bar", "move", id, "--section", section};
+    // Start on the side nearest the clock.
+    if (section == "centerEnd" || section == "right")
+        command << "--index" << "0";
+    enqueue({command});
+}
+
+void Backend::nudge(const QString &id, int step) {
+    const QVariantMap current = plugin(id);
+    QString section = current.value("section").toString();
+    if (busy() || section.isEmpty() || (step != 1 && step != -1))
+        return;
+    int index = current.value("index").toInt() + step;
+    if (index < 0 || index >= sectionLength(section)) {
+        const int next = sections.indexOf(section) + step;
+        if (!sections.contains(section) || next < 0 || next >= sections.size())
+            return;
+        section = sections[next];
+        index = step > 0 ? 0 : sectionLength(section);
+    }
+    enqueue({{"omarchy-bar", "move", id, "--section", section, "--index", QString::number(index)}});
 }
