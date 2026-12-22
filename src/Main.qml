@@ -64,7 +64,7 @@ ApplicationWindow {
     // Single-key shortcuts are off while a text field has the keyboard, and the
     // list's keys while any other control has it.
     readonly property bool typing: activeFocusItem !== null && activeFocusItem.cursorRectangle !== undefined
-    readonly property bool open: help.visible
+    readonly property bool open: help.visible || addDialog.visible || removeDialog.visible
     readonly property bool listKeys: !open && !typing && (activeFocusItem === null || list.activeFocus)
 
     Shortcut { sequence: "Up"; enabled: win.listKeys; onActivated: win.step(-1) }
@@ -72,6 +72,8 @@ ApplicationWindow {
     Shortcut { sequence: "Space"; enabled: win.listKeys && win.selected !== null; onActivated: win.toggle(win.selected) }
     Shortcut { sequence: "Shift+Left"; enabled: win.listKeys && win.selected !== null; onActivated: backend.nudge(win.selectedId, -1) }
     Shortcut { sequence: "Shift+Right"; enabled: win.listKeys && win.selected !== null; onActivated: backend.nudge(win.selectedId, 1) }
+    Shortcut { sequence: "A"; enabled: !win.open && !win.typing; onActivated: addDialog.open() }
+    Shortcut { sequence: "Delete"; enabled: win.listKeys && win.selected !== null && win.selected.installed; onActivated: removeDialog.ask() }
     Shortcut { sequence: "/"; enabled: !win.open && !win.typing; onActivated: search.forceActiveFocus() }
     Shortcut { sequence: "F5"; onActivated: backend.refresh() }
     Shortcut { sequence: "Escape"; enabled: !win.open; onActivated: { search.clear(); list.forceActiveFocus() } }
@@ -252,6 +254,24 @@ ApplicationWindow {
                                 color: win.dim
                             }
                         }
+
+                        Button {
+                            id: addButton
+                            objectName: "addButton"
+                            Layout.fillWidth: true
+                            text: qsTr("Add a plugin")
+                            highlighted: true
+                            focusPolicy: Qt.TabFocus
+                            Material.roundedScale: theme.radius
+                            onClicked: addDialog.open()
+                            contentItem: Label {
+                                text: addButton.text
+                                font: addButton.font
+                                color: theme.accentForeground
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                        }
                     }
                 }
 
@@ -368,6 +388,29 @@ ApplicationWindow {
                             wrapMode: Text.WrapAnywhere
                             color: win.dim
                         }
+                        Label {
+                            Layout.fillWidth: true
+                            visible: text !== ""
+                            text: win.selected ? win.selected.source : ""
+                            textFormat: Text.PlainText
+                            wrapMode: Text.WrapAnywhere
+                            color: win.dim
+                        }
+                        RowLayout {
+                            visible: win.selected !== null && win.selected.installed
+                            spacing: 8
+                            TextButton {
+                                objectName: "update"
+                                visible: win.selected !== null && win.selected.source !== ""
+                                text: qsTr("Update")
+                                onClicked: backend.update(win.selectedId)
+                            }
+                            TextButton {
+                                objectName: "remove"
+                                text: qsTr("Remove…")
+                                onClicked: removeDialog.ask()
+                            }
+                        }
                         Item { Layout.preferredHeight: 24 }
                     }
                 }
@@ -375,6 +418,148 @@ ApplicationWindow {
                     visible: win.selected === null
                     Layout.fillWidth: true
                     Layout.fillHeight: true
+                }
+            }
+        }
+
+        ProgressBar {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            visible: backend.busy
+            indeterminate: true
+        }
+    }
+
+    component Question: Dialog {
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        focus: true
+        Material.roundedScale: theme.radius
+        // Material's own background leaves the content area see-through with a
+        // custom window color.
+        background: Rectangle {
+            color: theme.background
+            border.color: theme.colors.selection
+            radius: theme.radius
+        }
+        onClosed: list.forceActiveFocus()
+    }
+
+    Question {
+        id: addDialog
+        objectName: "addDialog"
+        title: qsTr("Add a plugin")
+        // The plugins from before, to select the new one when it shows up.
+        property var before: []
+
+        function submit() {
+            before = backend.plugins.map(plugin => plugin.id)
+            backend.add(source.text)
+        }
+        onOpened: {
+            backend.clearError()
+            source.clear()
+            source.forceActiveFocus()
+        }
+
+        ColumnLayout {
+            implicitWidth: 460
+            spacing: 12
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+
+            TextField {
+                id: source
+                objectName: "source"
+                Layout.fillWidth: true
+                enabled: !backend.busy
+                placeholderText: qsTr("Git address or plugin folder")
+                Material.roundedScale: theme.radius
+                onAccepted: addDialog.submit()
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: qsTr("A plugin is code that can read your files and use your network. Only add plugins from people you trust.")
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: text !== ""
+                text: backend.error
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                color: theme.colors.red || theme.foreground
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                TextButton {
+                    text: qsTr("Cancel")
+                    onClicked: addDialog.close()
+                }
+                TextButton {
+                    objectName: "addAccept"
+                    enabled: source.text.trim() !== "" && !backend.busy
+                    text: backend.busy ? qsTr("Adding…") : qsTr("Add")
+                    onClicked: addDialog.submit()
+                }
+            }
+        }
+    }
+    Connections {
+        target: backend
+        function onAdded() { addDialog.close() }
+        function onPluginsChanged() {
+            if (addDialog.before.length === 0)
+                return
+            const added = backend.plugins.find(plugin => !addDialog.before.includes(plugin.id))
+            if (added) {
+                addDialog.before = []
+                search.clear()
+                win.select(added.id)
+            }
+        }
+    }
+
+    Question {
+        id: removeDialog
+        objectName: "removeDialog"
+        title: qsTr("Remove this plugin?")
+        // Kept from when the question was asked, whatever is selected since.
+        property var plugin: null
+
+        function ask() {
+            plugin = win.selected
+            open()
+        }
+
+        ColumnLayout {
+            implicitWidth: 420
+            spacing: 12
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                text: !removeDialog.plugin ? ""
+                    : removeDialog.plugin.source !== ""
+                    ? qsTr("%1 and its folder are deleted. You can add it again from its git address.").arg(removeDialog.plugin.name)
+                    : qsTr("%1 leaves the list. A folder that was copied here is kept as a hidden backup.").arg(removeDialog.plugin.name)
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                TextButton {
+                    text: qsTr("Cancel")
+                    onClicked: removeDialog.close()
+                }
+                TextButton {
+                    objectName: "removeAccept"
+                    text: qsTr("Remove")
+                    onClicked: {
+                        backend.remove(removeDialog.plugin.id)
+                        removeDialog.close()
+                    }
                 }
             }
         }
@@ -405,6 +590,8 @@ ApplicationWindow {
                     { keys: "↑ ↓", action: qsTr("Select a plugin") },
                     { keys: "Space", action: qsTr("Turn it on or off") },
                     { keys: "Shift ← →", action: qsTr("Move it along the bar") },
+                    { keys: "A", action: qsTr("Add a plugin") },
+                    { keys: "Delete", action: qsTr("Remove the selected plugin") },
                     { keys: "/", action: qsTr("Search") },
                     { keys: "Esc", action: qsTr("Clear the search") },
                     { keys: "F5", action: qsTr("Read the plugins again") },

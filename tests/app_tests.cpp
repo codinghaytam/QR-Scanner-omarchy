@@ -680,6 +680,25 @@ private slots:
         QCOMPARE(desktop.calls().last(), QString("omarchy-bar set me.notes title \"q\" --json"));
         QVERIFY(!item(window->contentItem(), "setting:title"));
 
+        auto *addDialog = window->findChild<QObject *>("addDialog");
+        QTest::keyClick(window, 'a');
+        QTRY_VERIFY(addDialog->property("opened").toBool());
+        for (const char letter : {'g', 'q', '?'})
+            QTest::keyClick(window, letter);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(!addDialog->property("visible").toBool());
+        QCOMPARE(desktop.calls().last(), QString("omarchy-plugin-add gq? --yes"));
+        QTRY_VERIFY(!backend.busy());
+
+        // Removing asks, and Escape keeps the plugin.
+        auto *removeDialog = window->findChild<QObject *>("removeDialog");
+        const int calls = desktop.calls().size();
+        QTest::keyClick(window, Qt::Key_Delete);
+        QTRY_VERIFY(removeDialog->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!removeDialog->property("visible").toBool());
+        QCOMPARE(desktop.calls().size(), calls);
+
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
     }
