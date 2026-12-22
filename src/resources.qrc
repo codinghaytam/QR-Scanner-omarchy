@@ -2,6 +2,11 @@
     <qresource prefix="/">
         <file alias="Main.qml">Main.qml</file>
         <file alias="SettingField.qml">SettingField.qml</file>
+        <file alias="ShellButton.qml">ShellButton.qml</file>
+        <file alias="ShellChoice.qml">ShellChoice.qml</file>
+        <file alias="ShellField.qml">ShellField.qml</file>
+        <file alias="ShellNumber.qml">ShellNumber.qml</file>
+        <file alias="ShellSwitch.qml">ShellSwitch.qml</file>
         <file alias="omarchy-addons.svg">../share/omarchy-addons.svg</file>
         <file alias="i18n/en.json">i18n/en.json</file>
     </qresource>

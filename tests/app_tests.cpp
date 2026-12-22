@@ -226,7 +226,7 @@ class AppTests : public QObject {
     Q_OBJECT
 
 private slots:
-    void initTestCase() { QQuickStyle::setStyle("Material"); }
+    void initTestCase() { QQuickStyle::setStyle("Basic"); }
 
     void listsPluginsAndWhereTheyAre() {
         Desktop desktop;
@@ -625,36 +625,37 @@ private slots:
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
 
-        auto *help = window->findChild<QObject *>("help");
-        QTest::keyClick(window, '?');
-        QTRY_VERIFY(help->property("opened").toBool());
-        // A Material popup animates out: `opened` drops at once, `visible` after.
-        QTest::keyClick(window, Qt::Key_Escape);
-        QTRY_VERIFY(!help->property("visible").toBool());
-
+        QObject *root = window;
+        const auto view = [&] { return root->property("view").toString(); };
         const auto text = [&](const char *name) {
             auto *label = item(window->contentItem(), name);
             return label ? label->property("text").toString() : QString();
         };
-        QTRY_COMPARE(text("name"), QString("Notes"));
-        QTest::keyClick(window, Qt::Key_Down);
-        QCOMPARE(text("name"), QString("Timer"));
-
-        // A letter in the search is text, not a shortcut.
-        QTest::keyClick(window, '/');
-        for (const char letter : {'j', 'o', 't', ' ', 'n'})
-            QTest::keyClick(window, letter);
-        QCOMPARE(text("search"), QString("jot n"));
-        QCOMPARE(text("name"), QString("Notes"));
-        QTest::keyClick(window, Qt::Key_Escape);
-        QCOMPARE(text("search"), QString());
-
         const auto click = [&](const QString &name) {
             auto *target = item(window->contentItem(), name);
             QVERIFY2(target, qPrintable(name));
             QTest::mouseClick(window, Qt::LeftButton, {},
                               target->mapToScene(QPointF(target->width() / 2, target->height() / 2)).toPoint());
         };
+        const auto selected = [&] { return root->property("selectedId").toString(); };
+
+        QTRY_COMPARE(selected(), QString("me.notes"));
+        QTest::keyClick(window, Qt::Key_F1);
+        QCOMPARE(view(), QString("help"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QCOMPARE(view(), QString("list"));
+        QTest::keyClick(window, Qt::Key_Down);
+        QCOMPARE(selected(), QString("me.timer"));
+
+        // Typing searches, and Escape clears it before it closes the window.
+        for (const char letter : {'j', 'o', 't'})
+            QTest::keyClick(window, letter);
+        QCOMPARE(text("search"), QString("jot"));
+        QCOMPARE(selected(), QString("me.notes"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QCOMPARE(text("search"), QString());
+        QVERIFY(window->isVisible());
+
         QTest::keyClick(window, Qt::Key_Left, Qt::ShiftModifier);
         QTRY_VERIFY(!backend.busy());
         QCOMPARE(desktop.calls(), QStringList{"omarchy-bar move me.notes --section right --index 0"});
@@ -665,39 +666,43 @@ private slots:
             QCOMPARE(desktop.calls().last(), QString("omarchy-plugin-disable me.timer"));
             QCOMPARE(item(window->contentItem(), "switch:me.timer")->property("checked").toBool(), true);
         }
+        QCOMPARE(view(), QString("list"));
         QTest::keyClick(window, Qt::Key_Space);
         QTRY_VERIFY(!backend.busy());
         QCOMPARE(desktop.calls().last(), QString("omarchy-plugin-disable me.notes"));
+        QCOMPARE(text("search"), QString());
 
-        // What is typed is saved for the plugin it was typed for, also when
-        // another plugin is clicked next.
+        // What is typed in a setting is saved for its plugin when going back.
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(view(), QString("details"));
+        QCOMPARE(text("title"), QString("Notes"));
         auto *title = item(window->contentItem(), "setting:title");
         QVERIFY(title);
         title->forceActiveFocus();
         QTest::keyClick(window, 'q');
-        click("row:me.timer");
+        QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!backend.busy());
         QCOMPARE(desktop.calls().last(), QString("omarchy-bar set me.notes title \"q\" --json"));
+        click("row:me.timer");
+        QCOMPARE(text("title"), QString("Timer"));
         QVERIFY(!item(window->contentItem(), "setting:title"));
 
-        auto *addDialog = window->findChild<QObject *>("addDialog");
-        QTest::keyClick(window, 'a');
-        QTRY_VERIFY(addDialog->property("opened").toBool());
+        // Removing asks, and Escape keeps the plugin.
+        const int calls = desktop.calls().size();
+        QTest::keyClick(window, Qt::Key_Delete);
+        QCOMPARE(view(), QString("remove"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QCOMPARE(view(), QString("details"));
+        QCOMPARE(desktop.calls().size(), calls);
+
+        QTest::keyClick(window, 'n', Qt::ControlModifier);
+        QCOMPARE(view(), QString("add"));
         for (const char letter : {'g', 'q', '?'})
             QTest::keyClick(window, letter);
         QTest::keyClick(window, Qt::Key_Return);
-        QTRY_VERIFY(!addDialog->property("visible").toBool());
+        QTRY_COMPARE(view(), QString("list"));
         QCOMPARE(desktop.calls().last(), QString("omarchy-plugin-add gq? --yes"));
         QTRY_VERIFY(!backend.busy());
-
-        // Removing asks, and Escape keeps the plugin.
-        auto *removeDialog = window->findChild<QObject *>("removeDialog");
-        const int calls = desktop.calls().size();
-        QTest::keyClick(window, Qt::Key_Delete);
-        QTRY_VERIFY(removeDialog->property("opened").toBool());
-        QTest::keyClick(window, Qt::Key_Escape);
-        QTRY_VERIFY(!removeDialog->property("visible").toBool());
-        QCOMPARE(desktop.calls().size(), calls);
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);

@@ -1,25 +1,48 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
 import QtQuick.Layouts
 
+// One small card that looks and works like Omarchy's emoji picker: type to
+// search, arrows to select, Enter to open.
 ApplicationWindow {
     id: win
-    width: 960
-    height: 680
-    minimumWidth: 720
-    minimumHeight: 460
+    width: 480
+    height: 600
+    // A window that can't be resized floats in Hyprland instead of tiling.
+    minimumWidth: width
+    maximumWidth: width
+    minimumHeight: height
+    maximumHeight: height
     visible: true
     title: "Omarchy Add-ons"
     color: theme.background
-
-    Material.theme: theme.light ? Material.Light : Material.Dark
-    Material.accent: theme.accent
-    Material.background: theme.background
-    Material.foreground: theme.foreground
+    font.family: "monospace"
+    font.pixelSize: 13
+    palette.windowText: theme.foreground
+    palette.text: theme.foreground
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
-    readonly property color dim: Qt.alpha(theme.foreground, 0.7)
+
+    // What the card shows: list, details, add, remove or help.
+    property string view: "list"
+    onViewChanged: {
+        if (view === "list")
+            search.forceActiveFocus()
+        else if (view === "add")
+            source.forceActiveFocus()
+        else
+            page.forceActiveFocus()
+    }
+    function back() {
+        if (view === "remove")
+            view = "details"
+        else if (view !== "list")
+            view = "list"
+        else if (search.text !== "")
+            search.clear()
+        else
+            close()
+    }
 
     property string selectedId: ""
     readonly property var shown: {
@@ -31,7 +54,12 @@ ApplicationWindow {
     }
     readonly property int selectedIndex: shown.findIndex(plugin => plugin.id === selectedId)
     readonly property var selected: shown[selectedIndex] || null
-    onShownChanged: if (selectedIndex < 0 && shown.length > 0) select(shown[0].id)
+    onShownChanged: if (selectedIndex < 0) {
+        if (view === "details" || view === "remove")
+            view = "list"
+        if (shown.length > 0)
+            select(shown[0].id)
+    }
 
     readonly property var sectionNames: ({
         left: qsTr("Left"),
@@ -47,6 +75,7 @@ ApplicationWindow {
         return plugin.widget ? sectionNames[plugin.section] || plugin.section : qsTr("On")
     }
 
+    property string formId: ""
     function select(id) {
         // Emptying the form first gives each plugin its own fields.
         formId = ""
@@ -54,48 +83,49 @@ ApplicationWindow {
         formId = id
         list.positionViewAtIndex(selectedIndex, ListView.Contain)
     }
-    property string formId: ""
     function step(by) {
         const next = Math.max(0, Math.min(shown.length - 1, selectedIndex + by))
         if (shown[next])
             select(shown[next].id)
     }
-
-    // Single-key shortcuts are off while a text field has the keyboard, and the
-    // list's keys while any other control has it.
-    readonly property bool typing: activeFocusItem !== null && activeFocusItem.cursorRectangle !== undefined
-    readonly property bool open: help.visible || addDialog.visible || removeDialog.visible
-    readonly property bool listKeys: !open && !typing && (activeFocusItem === null || list.activeFocus)
-
-    Shortcut { sequence: "Up"; enabled: win.listKeys; onActivated: win.step(-1) }
-    Shortcut { sequence: "Down"; enabled: win.listKeys; onActivated: win.step(1) }
-    Shortcut { sequence: "Space"; enabled: win.listKeys && win.selected !== null; onActivated: win.toggle(win.selected) }
-    Shortcut { sequence: "Shift+Left"; enabled: win.listKeys && win.selected !== null; onActivated: backend.nudge(win.selectedId, -1) }
-    Shortcut { sequence: "Shift+Right"; enabled: win.listKeys && win.selected !== null; onActivated: backend.nudge(win.selectedId, 1) }
-    Shortcut { sequence: "A"; enabled: !win.open && !win.typing; onActivated: addDialog.open() }
-    Shortcut { sequence: "Delete"; enabled: win.listKeys && win.selected !== null && win.selected.installed; onActivated: removeDialog.ask() }
-    Shortcut { sequence: "/"; enabled: !win.open && !win.typing; onActivated: search.forceActiveFocus() }
-    Shortcut { sequence: "F5"; onActivated: backend.refresh() }
-    Shortcut { sequence: "Escape"; enabled: !win.open; onActivated: { search.clear(); list.forceActiveFocus() } }
-    Shortcut { sequence: "?"; enabled: !win.typing; onActivated: help.opened ? help.close() : help.open() }
-    Shortcut { sequence: "Q"; enabled: !win.typing; onActivated: win.close() }
-
     function toggle(plugin) {
-        if (plugin.canDisable || !plugin.enabled)
+        if (plugin && (plugin.canDisable || !plugin.enabled))
             backend.setEnabled(plugin.id, !plugin.enabled)
     }
 
+    readonly property bool typing: activeFocusItem !== null && activeFocusItem.cursorRectangle !== undefined
+
+    Shortcut { sequence: "Up"; enabled: win.view === "list"; onActivated: win.step(-1) }
+    Shortcut { sequence: "Down"; enabled: win.view === "list"; onActivated: win.step(1) }
+    Shortcut { sequence: "Return"; enabled: win.view === "list" && win.selected !== null; onActivated: win.view = "details" }
+    Shortcut { sequence: "Space"; enabled: win.view === "details" && page.activeFocus && win.activeFocusItem === page; onActivated: win.toggle(win.selected) }
+    Shortcut { sequence: "Shift+Left"; enabled: win.view === "details" && !win.typing; onActivated: backend.nudge(win.selectedId, -1) }
+    Shortcut { sequence: "Shift+Right"; enabled: win.view === "details" && !win.typing; onActivated: backend.nudge(win.selectedId, 1) }
+    Shortcut { sequence: "Delete"; enabled: win.view === "details" && !win.typing && win.selected !== null && win.selected.installed; onActivated: win.view = "remove" }
+    Shortcut { sequence: "Escape"; onActivated: win.back() }
+    Shortcut { sequence: "Ctrl+N"; onActivated: win.view = "add" }
+    Shortcut { sequence: "F1"; onActivated: win.view = win.view === "help" ? "list" : "help" }
+    Shortcut { sequence: "F5"; onActivated: backend.refresh() }
+    Shortcut { sequence: "Ctrl+Q"; onActivated: win.close() }
+
+    component Dim: Label {
+        Layout.fillWidth: true
+        textFormat: Text.PlainText
+        wrapMode: Text.Wrap
+        opacity: 0.7
+        font.pixelSize: 11
+    }
+    component Paragraph: Label {
+        Layout.fillWidth: true
+        textFormat: Text.PlainText
+        wrapMode: Text.Wrap
+    }
     component Heading: Label {
         Layout.fillWidth: true
-        Layout.topMargin: 20
-        font.pixelSize: 16
+        Layout.topMargin: 14
+        font.pixelSize: 11
         font.bold: true
-    }
-
-    component TextButton: Button {
-        flat: true
-        focusPolicy: Qt.TabFocus
-        Material.roundedScale: theme.radius
+        color: theme.accent
     }
 
     // Right-to-left languages mirror the window; the Translator sets the
@@ -107,213 +137,235 @@ ApplicationWindow {
 
         ColumnLayout {
             anchors.fill: parent
-            spacing: 0
+            anchors.margins: 18
+            spacing: 6
 
-            Rectangle {
-                objectName: "errorBar"
+            // The top line: the search, or the page's name and the way back.
+            Item {
                 Layout.fillWidth: true
-                Layout.preferredHeight: errorRow.implicitHeight + 16
-                visible: backend.error !== ""
-                color: Qt.alpha(theme.colors.red || "#e05050", 0.2)
+                Layout.preferredHeight: 34
+
+                TextInput {
+                    id: search
+                    objectName: "search"
+                    anchors.fill: parent
+                    visible: win.view === "list"
+                    focus: true
+                    clip: true
+                    verticalAlignment: TextInput.AlignVCenter
+                    font.family: win.font.family
+                    font.pixelSize: 16
+                    color: theme.foreground
+                    selectionColor: Qt.alpha(theme.foreground, 0.35)
+                    selectedTextColor: theme.foreground
+                    Accessible.name: qsTr("Search plugins")
+                    Keys.onPressed: event => {
+                        const along = event.modifiers === Qt.ShiftModifier
+                        if (event.key === Qt.Key_Space)
+                            win.toggle(win.selected)
+                        else if (along && event.key === Qt.Key_Left)
+                            backend.nudge(win.selectedId, -1)
+                        else if (along && event.key === Qt.Key_Right)
+                            backend.nudge(win.selectedId, 1)
+                        else
+                            return
+                        event.accepted = true
+                    }
+
+                    Text {
+                        anchors.fill: parent
+                        visible: search.text === "" && search.preeditText === ""
+                        text: qsTr("Search plugins…")
+                        font: search.font
+                        color: theme.foreground
+                        opacity: 0.58
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
 
                 RowLayout {
-                    id: errorRow
                     anchors.fill: parent
-                    anchors.leftMargin: 16
-                    anchors.rightMargin: 8
+                    visible: win.view !== "list"
+                    spacing: 12
 
-                    Label {
-                        objectName: "error"
-                        Layout.fillWidth: true
-                        text: backend.error
-                        textFormat: Text.PlainText
-                        wrapMode: Text.Wrap
+                    ShellButton {
+                        objectName: "back"
+                        text: win.rightToLeft ? "›" : "‹"
+                        Accessible.name: qsTr("Back")
+                        onClicked: win.back()
                     }
-                    ToolButton {
-                        text: "✕"
-                        focusPolicy: Qt.TabFocus
-                        Accessible.name: qsTr("Dismiss")
-                        onClicked: backend.clearError()
+                    Label {
+                        objectName: "title"
+                        Layout.fillWidth: true
+                        text: win.view === "add" ? qsTr("Add a plugin")
+                            : win.view === "remove" ? qsTr("Remove this plugin?")
+                            : win.view === "help" ? qsTr("Shortcuts")
+                            : win.selected ? win.selected.name : ""
+                        textFormat: Text.PlainText
+                        font.pixelSize: 16
+                        elide: Text.ElideRight
+                    }
+                    ShellSwitch {
+                        visible: win.view === "details"
+                        Accessible.name: qsTr("Turn it on or off")
+                        enabled: win.selected !== null && (win.selected.canDisable || !win.selected.enabled)
+                        checked: win.selected !== null && win.selected.enabled
+                        onToggled: backend.setEnabled(win.selectedId, checked)
                     }
                 }
             }
 
             RowLayout {
+                objectName: "errorBar"
+                visible: backend.error !== ""
+                spacing: 12
+                Paragraph {
+                    objectName: "error"
+                    text: backend.error
+                    color: theme.colors.red || theme.foreground
+                }
+                ShellButton {
+                    text: "×"
+                    Accessible.name: qsTr("Dismiss")
+                    onClicked: backend.clearError()
+                }
+            }
+
+            ListView {
+                id: list
+                objectName: "list"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                spacing: 0
+                visible: win.view === "list"
+                clip: true
+                keyNavigationEnabled: false
+                boundsBehavior: Flickable.StopAtBounds
+                // A count keeps the rows, and the scroll position, when a
+                // plugin changes.
+                model: win.shown.length
 
-                Rectangle {
-                    Layout.preferredWidth: 320
-                    Layout.fillHeight: true
-                    color: theme.colors.lighter_background || theme.background
+                delegate: Column {
+                    id: row
+                    required property int index
+                    readonly property var plugin: win.shown[index] || null
+                    readonly property bool first: plugin !== null
+                        && (index === 0 || win.shown[index - 1].builtIn !== plugin.builtIn)
+                    width: ListView.view.width
 
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 8
-                        spacing: 8
+                    Label {
+                        visible: row.first
+                        width: parent.width
+                        topPadding: row.index === 0 ? 4 : 14
+                        bottomPadding: 6
+                        leftPadding: 10
+                        rightPadding: 10
+                        text: row.plugin && row.plugin.builtIn ? qsTr("Included with Omarchy") : qsTr("Your plugins")
+                        font.pixelSize: 11
+                        font.bold: true
+                        color: theme.accent
+                    }
+                    Rectangle {
+                        objectName: row.plugin ? "row:" + row.plugin.id : ""
+                        width: parent.width
+                        height: 36
+                        radius: theme.radius
+                        color: Qt.alpha(theme.foreground, row.index === win.selectedIndex ? 0.08 : mouse.containsMouse ? 0.04 : 0)
 
-                        TextField {
-                            id: search
-                            objectName: "search"
-                            Layout.fillWidth: true
-                            Layout.topMargin: 4
-                            placeholderText: qsTr("Search plugins")
-                            Material.roundedScale: theme.radius
-                            onAccepted: list.forceActiveFocus()
-                        }
-
-                        ListView {
-                            id: list
-                            objectName: "list"
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            focus: true
-                            clip: true
-                            spacing: 2
-                            keyNavigationEnabled: false
-                            boundsBehavior: Flickable.StopAtBounds
-                            // A count keeps the rows, and the scroll position,
-                            // when a plugin changes.
-                            model: win.shown.length
-                            ScrollBar.vertical: ScrollBar {}
-
-                            delegate: Column {
-                                id: row
-                                required property int index
-                                readonly property var plugin: win.shown[index] || null
-                                readonly property bool first: plugin !== null
-                                    && (index === 0 || win.shown[index - 1].builtIn !== plugin.builtIn)
-                                width: ListView.view.width
-
-                                Label {
-                                    visible: row.first
-                                    width: parent.width
-                                    padding: 12
-                                    bottomPadding: 6
-                                    text: row.plugin && row.plugin.builtIn ? qsTr("Included with Omarchy") : qsTr("Your plugins")
-                                    font.pixelSize: 12
-                                    font.bold: true
-                                    color: win.dim
-                                }
-                                Rectangle {
-                                    objectName: row.plugin ? "row:" + row.plugin.id : ""
-                                    width: parent.width
-                                    height: 56
-                                    radius: Math.min(4, theme.radius)
-                                    color: row.index === win.selectedIndex ? theme.colors.selection : "transparent"
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        onClicked: {
-                                            list.forceActiveFocus()
-                                            win.select(row.plugin.id)
-                                        }
-                                    }
-                                    RowLayout {
-                                        anchors.fill: parent
-                                        anchors.leftMargin: 12
-                                        anchors.rightMargin: 4
-
-                                        ColumnLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 2
-                                            Label {
-                                                Layout.fillWidth: true
-                                                text: row.plugin ? row.plugin.name : ""
-                                                textFormat: Text.PlainText
-                                                elide: Text.ElideRight
-                                            }
-                                            Label {
-                                                Layout.fillWidth: true
-                                                text: row.plugin ? win.stateOf(row.plugin) : ""
-                                                font.pixelSize: 12
-                                                opacity: 0.7
-                                                elide: Text.ElideRight
-                                            }
-                                        }
-                                        Switch {
-                                            objectName: row.plugin ? "switch:" + row.plugin.id : ""
-                                            focusPolicy: Qt.NoFocus
-                                            Accessible.name: row.plugin ? row.plugin.name : ""
-                                            enabled: row.plugin !== null && (row.plugin.canDisable || !row.plugin.enabled)
-                                            checked: row.plugin !== null && row.plugin.enabled
-                                            onToggled: backend.setEnabled(row.plugin.id, checked)
-                                        }
-                                    }
-                                }
+                        MouseArea {
+                            id: mouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                win.select(row.plugin.id)
+                                win.view = "details"
                             }
+                        }
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            spacing: 12
 
                             Label {
-                                anchors.centerIn: parent
-                                width: parent.width - 32
-                                visible: list.count === 0
-                                horizontalAlignment: Text.AlignHCenter
-                                wrapMode: Text.Wrap
-                                text: backend.loaded ? qsTr("No plugin matches your search") : qsTr("Reading the plugins…")
-                                color: win.dim
+                                Layout.fillWidth: true
+                                text: row.plugin ? row.plugin.name : ""
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
                             }
-                        }
-
-                        Button {
-                            id: addButton
-                            objectName: "addButton"
-                            Layout.fillWidth: true
-                            text: qsTr("Add a plugin")
-                            highlighted: true
-                            focusPolicy: Qt.TabFocus
-                            Material.roundedScale: theme.radius
-                            onClicked: addDialog.open()
-                            contentItem: Label {
-                                text: addButton.text
-                                font: addButton.font
-                                color: theme.accentForeground
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
+                            Label {
+                                text: row.plugin ? win.stateOf(row.plugin) : ""
+                                font.pixelSize: 11
+                                opacity: 0.58
+                            }
+                            ShellSwitch {
+                                objectName: row.plugin ? "switch:" + row.plugin.id : ""
+                                focusPolicy: Qt.NoFocus
+                                Accessible.name: row.plugin ? row.plugin.name : ""
+                                enabled: row.plugin !== null && (row.plugin.canDisable || !row.plugin.enabled)
+                                checked: row.plugin !== null && row.plugin.enabled
+                                onToggled: backend.setEnabled(row.plugin.id, checked)
                             }
                         }
                     }
                 }
 
-                ScrollView {
-                    id: scroll
+                Label {
+                    anchors.centerIn: parent
+                    width: parent.width - 32
+                    visible: list.count === 0
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                    opacity: 0.7
+                    text: backend.loaded ? qsTr("No plugin matches your search") : qsTr("Reading the plugins…")
+                }
+            }
+
+            RowLayout {
+                visible: win.view === "list"
+                Layout.fillWidth: true
+                Layout.topMargin: 6
+                spacing: 8
+                ShellButton {
+                    objectName: "addButton"
                     Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    contentWidth: availableWidth
-                    visible: win.selected !== null
+                    text: qsTr("Add a plugin")
+                    onClicked: win.view = "add"
+                }
+                ShellButton {
+                    text: "?"
+                    Accessible.name: qsTr("Shortcuts")
+                    onClicked: win.view = "help"
+                }
+            }
+
+            Flickable {
+                id: flick
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                visible: win.view !== "list"
+                clip: true
+                contentHeight: page.implicitHeight
+                boundsBehavior: Flickable.StopAtBounds
+                onVisibleChanged: contentY = 0
+
+                // Takes the keyboard when a page opens, so Tab goes to its
+                // first control.
+                FocusScope {
+                    id: page
+                    width: flick.width
+                    implicitHeight: details.visible ? details.implicitHeight : other.implicitHeight
 
                     ColumnLayout {
-                        x: 32
-                        width: scroll.availableWidth - 64
+                        id: details
+                        width: parent.width
+                        visible: win.view === "details"
                         spacing: 8
 
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.topMargin: 28
-                            spacing: 16
-
-                            Label {
-                                objectName: "name"
-                                Layout.fillWidth: true
-                                text: win.selected ? win.selected.name : ""
-                                textFormat: Text.PlainText
-                                font.pixelSize: 28
-                                wrapMode: Text.Wrap
-                            }
-                            Switch {
-                                focusPolicy: Qt.TabFocus
-                                text: win.selected && win.selected.widget ? qsTr("On the bar") : qsTr("On")
-                                enabled: win.selected !== null && (win.selected.canDisable || !win.selected.enabled)
-                                checked: win.selected !== null && win.selected.enabled
-                                onToggled: backend.setEnabled(win.selectedId, checked)
-                            }
-                        }
-                        Label {
-                            Layout.fillWidth: true
+                        Paragraph {
                             visible: text !== ""
                             text: win.selected ? win.selected.description : ""
-                            textFormat: Text.PlainText
-                            wrapMode: Text.Wrap
+                            opacity: 0.7
                         }
 
                         Heading {
@@ -322,31 +374,35 @@ ApplicationWindow {
                         }
                         RowLayout {
                             id: position
-                            Layout.fillWidth: true
                             visible: win.selected !== null && win.selected.widget && win.selected.enabled
                             spacing: 8
 
-                            ComboBox {
-                                id: section
+                            ShellChoice {
                                 objectName: "section"
-                                Layout.preferredWidth: 220
-                                focusPolicy: Qt.TabFocus
+                                Layout.fillWidth: true
                                 Accessible.name: qsTr("Position on the bar")
-                                Material.roundedScale: theme.radius
                                 readonly property var values: ["left", "centerBegin", "center", "centerEnd", "right", "tray"]
                                 model: values.map(value => win.sectionNames[value])
                                 currentIndex: win.selected ? values.indexOf(win.selected.section) : -1
                                 onActivated: index => backend.moveTo(win.selectedId, values[index])
                             }
-                            TextButton {
-                                objectName: "earlier"
-                                text: qsTr("Move left")
-                                onClicked: backend.nudge(win.selectedId, -1)
-                            }
-                            TextButton {
-                                objectName: "later"
-                                text: qsTr("Move right")
-                                onClicked: backend.nudge(win.selectedId, 1)
+                            // The bar isn't mirrored, so these always point
+                            // the way the plugin goes.
+                            Row {
+                                LayoutMirroring.enabled: false
+                                spacing: 8
+                                ShellButton {
+                                    objectName: "earlier"
+                                    text: "←"
+                                    Accessible.name: qsTr("Move left")
+                                    onClicked: backend.nudge(win.selectedId, -1)
+                                }
+                                ShellButton {
+                                    objectName: "later"
+                                    text: "→"
+                                    Accessible.name: qsTr("Move right")
+                                    onClicked: backend.nudge(win.selectedId, 1)
+                                }
                             }
                         }
 
@@ -354,12 +410,9 @@ ApplicationWindow {
                             visible: form.count > 0
                             text: qsTr("Settings")
                         }
-                        Label {
-                            Layout.fillWidth: true
-                            visible: form.count > 0 && !win.selected.enabled
+                        Dim {
+                            visible: form.count > 0 && win.selected !== null && !win.selected.enabled
                             text: qsTr("Turn the plugin on to change its settings.")
-                            wrapMode: Text.Wrap
-                            color: win.dim
                         }
                         Repeater {
                             id: form
@@ -374,242 +427,143 @@ ApplicationWindow {
                         }
 
                         Heading { text: qsTr("About") }
-                        Label {
-                            Layout.fillWidth: true
-                            text: win.selected ? win.selected.id : ""
-                            textFormat: Text.PlainText
-                            elide: Text.ElideRight
-                            color: win.dim
-                        }
-                        Label {
-                            Layout.fillWidth: true
+                        Dim { text: win.selected ? win.selected.id : "" }
+                        Dim {
                             text: win.selected ? win.selected.folder : ""
-                            textFormat: Text.PlainText
                             wrapMode: Text.WrapAnywhere
-                            color: win.dim
                         }
-                        Label {
-                            Layout.fillWidth: true
+                        Dim {
                             visible: text !== ""
                             text: win.selected ? win.selected.source : ""
-                            textFormat: Text.PlainText
                             wrapMode: Text.WrapAnywhere
-                            color: win.dim
                         }
                         RowLayout {
+                            Layout.topMargin: 8
                             visible: win.selected !== null && win.selected.installed
                             spacing: 8
-                            TextButton {
+                            ShellButton {
                                 objectName: "update"
                                 visible: win.selected !== null && win.selected.source !== ""
+                                enabled: !backend.busy
                                 text: qsTr("Update")
                                 onClicked: backend.update(win.selectedId)
                             }
-                            TextButton {
+                            ShellButton {
                                 objectName: "remove"
-                                text: qsTr("Remove…")
-                                onClicked: removeDialog.ask()
+                                text: qsTr("Remove")
+                                onClicked: win.view = "remove"
                             }
                         }
-                        Item { Layout.preferredHeight: 24 }
+                    }
+
+                    ColumnLayout {
+                        id: other
+                        width: parent.width
+                        visible: !details.visible
+                        spacing: 12
+
+                        // Adding.
+                        ShellField {
+                            id: source
+                            objectName: "source"
+                            Layout.fillWidth: true
+                            Layout.topMargin: 8
+                            visible: win.view === "add"
+                            onVisibleChanged: if (visible) { clear(); backend.clearError() }
+                            readOnly: backend.busy
+                            placeholderText: qsTr("Git address or plugin folder")
+                            onAccepted: win.add()
+                        }
+                        Dim {
+                            visible: win.view === "add"
+                            text: qsTr("A plugin is code that can read your files and use your network. Only add plugins from people you trust.")
+                        }
+                        ShellButton {
+                            objectName: "addAccept"
+                            visible: win.view === "add"
+                            enabled: source.text.trim() !== "" && !backend.busy
+                            text: backend.busy ? qsTr("Adding…") : qsTr("Add")
+                            onClicked: win.add()
+                        }
+
+                        // Removing.
+                        Paragraph {
+                            Layout.topMargin: 8
+                            visible: win.view === "remove"
+                            text: !win.selected ? ""
+                                : win.selected.source !== ""
+                                ? qsTr("%1 and its folder are deleted. You can add it again from its git address.").arg(win.selected.name)
+                                : qsTr("%1 leaves the list. A folder that was copied here is kept as a hidden backup.").arg(win.selected.name)
+                        }
+                        RowLayout {
+                            visible: win.view === "remove"
+                            spacing: 8
+                            ShellButton {
+                                text: qsTr("Cancel")
+                                onClicked: win.back()
+                            }
+                            ShellButton {
+                                objectName: "removeAccept"
+                                text: qsTr("Remove")
+                                onClicked: {
+                                    backend.remove(win.selectedId)
+                                    win.view = "list"
+                                }
+                            }
+                        }
+
+                        // The shortcuts.
+                        Repeater {
+                            model: [
+                                { keys: qsTr("Type"), action: qsTr("Search") },
+                                { keys: "↑ ↓", action: qsTr("Select a plugin") },
+                                { keys: "Enter", action: qsTr("Open its settings") },
+                                { keys: "Space", action: qsTr("Turn it on or off") },
+                                { keys: "Shift ← →", action: qsTr("Move it along the bar") },
+                                { keys: "Delete", action: qsTr("Remove the open plugin") },
+                                { keys: "Ctrl N", action: qsTr("Add a plugin") },
+                                { keys: "F5", action: qsTr("Read the plugins again") },
+                                { keys: "Esc", action: qsTr("Clear the search, go back or close") },
+                                { keys: "F1", action: qsTr("Show or hide the shortcuts") },
+                                { keys: "Ctrl Q", action: qsTr("Quit") }
+                            ]
+                            delegate: RowLayout {
+                                required property var modelData
+                                visible: win.view === "help"
+                                Label {
+                                    Layout.preferredWidth: 100
+                                    text: modelData.keys
+                                    color: theme.accent
+                                }
+                                Paragraph { text: modelData.action }
+                            }
+                        }
                     }
                 }
-                Item {
-                    visible: win.selected === null
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                }
             }
-        }
-
-        ProgressBar {
-            anchors.left: parent.left
-            anchors.right: parent.right
-            visible: backend.busy
-            indeterminate: true
         }
     }
 
-    component Question: Dialog {
-        anchors.centerIn: Overlay.overlay
-        modal: true
-        focus: true
-        Material.roundedScale: theme.radius
-        // Material's own background leaves the content area see-through with a
-        // custom window color.
-        background: Rectangle {
-            color: theme.background
-            border.color: theme.colors.selection
-            radius: theme.radius
-        }
-        onClosed: list.forceActiveFocus()
-    }
-
-    Question {
-        id: addDialog
-        objectName: "addDialog"
-        title: qsTr("Add a plugin")
-        // The plugins from before, to select the new one when it shows up.
-        property var before: []
-
-        function submit() {
-            before = backend.plugins.map(plugin => plugin.id)
-            backend.add(source.text)
-        }
-        onOpened: {
-            backend.clearError()
-            source.clear()
-            source.forceActiveFocus()
-        }
-
-        ColumnLayout {
-            implicitWidth: 460
-            spacing: 12
-            LayoutMirroring.enabled: win.rightToLeft
-            LayoutMirroring.childrenInherit: true
-
-            TextField {
-                id: source
-                objectName: "source"
-                Layout.fillWidth: true
-                enabled: !backend.busy
-                placeholderText: qsTr("Git address or plugin folder")
-                Material.roundedScale: theme.radius
-                onAccepted: addDialog.submit()
-            }
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                text: qsTr("A plugin is code that can read your files and use your network. Only add plugins from people you trust.")
-            }
-            Label {
-                Layout.fillWidth: true
-                visible: text !== ""
-                text: backend.error
-                textFormat: Text.PlainText
-                wrapMode: Text.Wrap
-                color: theme.colors.red || theme.foreground
-            }
-            RowLayout {
-                Layout.alignment: Qt.AlignRight
-                TextButton {
-                    text: qsTr("Cancel")
-                    onClicked: addDialog.close()
-                }
-                TextButton {
-                    objectName: "addAccept"
-                    enabled: source.text.trim() !== "" && !backend.busy
-                    text: backend.busy ? qsTr("Adding…") : qsTr("Add")
-                    onClicked: addDialog.submit()
-                }
-            }
-        }
+    // The plugins from before adding, to open the new one when it shows up.
+    property var before: []
+    function add() {
+        if (source.text.trim() === "" || backend.busy)
+            return
+        before = backend.plugins.map(plugin => plugin.id)
+        backend.add(source.text)
     }
     Connections {
         target: backend
-        function onAdded() { addDialog.close() }
+        function onAdded() { win.view = "list" }
         function onPluginsChanged() {
-            if (addDialog.before.length === 0)
+            if (win.before.length === 0)
                 return
-            const added = backend.plugins.find(plugin => !addDialog.before.includes(plugin.id))
+            const added = backend.plugins.find(plugin => !win.before.includes(plugin.id))
             if (added) {
-                addDialog.before = []
+                win.before = []
                 search.clear()
                 win.select(added.id)
-            }
-        }
-    }
-
-    Question {
-        id: removeDialog
-        objectName: "removeDialog"
-        title: qsTr("Remove this plugin?")
-        // Kept from when the question was asked, whatever is selected since.
-        property var plugin: null
-
-        function ask() {
-            plugin = win.selected
-            open()
-        }
-
-        ColumnLayout {
-            implicitWidth: 420
-            spacing: 12
-            LayoutMirroring.enabled: win.rightToLeft
-            LayoutMirroring.childrenInherit: true
-
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                textFormat: Text.PlainText
-                text: !removeDialog.plugin ? ""
-                    : removeDialog.plugin.source !== ""
-                    ? qsTr("%1 and its folder are deleted. You can add it again from its git address.").arg(removeDialog.plugin.name)
-                    : qsTr("%1 leaves the list. A folder that was copied here is kept as a hidden backup.").arg(removeDialog.plugin.name)
-            }
-            RowLayout {
-                Layout.alignment: Qt.AlignRight
-                TextButton {
-                    text: qsTr("Cancel")
-                    onClicked: removeDialog.close()
-                }
-                TextButton {
-                    objectName: "removeAccept"
-                    text: qsTr("Remove")
-                    onClicked: {
-                        backend.remove(removeDialog.plugin.id)
-                        removeDialog.close()
-                    }
-                }
-            }
-        }
-    }
-
-    Popup {
-        id: help
-        objectName: "help"
-        anchors.centerIn: Overlay.overlay
-        modal: true
-        focus: true
-        padding: 24
-        background: Rectangle {
-            color: theme.background
-            border.color: theme.colors.selection
-            radius: theme.radius
-        }
-
-        ColumnLayout {
-            spacing: 8
-            // A popup is not an Item and doesn't inherit the window's
-            // mirroring, so its content opts in.
-            LayoutMirroring.enabled: win.rightToLeft
-            LayoutMirroring.childrenInherit: true
-
-            Repeater {
-                model: [
-                    { keys: "↑ ↓", action: qsTr("Select a plugin") },
-                    { keys: "Space", action: qsTr("Turn it on or off") },
-                    { keys: "Shift ← →", action: qsTr("Move it along the bar") },
-                    { keys: "A", action: qsTr("Add a plugin") },
-                    { keys: "Delete", action: qsTr("Remove the selected plugin") },
-                    { keys: "/", action: qsTr("Search") },
-                    { keys: "Esc", action: qsTr("Clear the search") },
-                    { keys: "F5", action: qsTr("Read the plugins again") },
-                    { keys: "?", action: qsTr("Show or hide the shortcuts") },
-                    { keys: "Q", action: qsTr("Quit") }
-                ]
-                delegate: RowLayout {
-                    required property var modelData
-                    spacing: 24
-
-                    Label {
-                        Layout.preferredWidth: 80
-                        text: modelData.keys
-                        color: theme.accent
-                        font.bold: true
-                    }
-                    Label { text: modelData.action }
-                }
+                win.view = "details"
             }
         }
     }
